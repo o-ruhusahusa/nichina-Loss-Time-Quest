@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, Image as GalleryIcon, Ticket, Compass } from 'lucide-react';
+import { Home, Users, Image as GalleryIcon, Ticket, Compass } from 'lucide-react';
 import { ScreenType } from '../types';
 
 interface NavigationBarProps {
@@ -14,19 +14,33 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
   hasActiveQuest,
 }) => {
   return (
-    <nav className="sticky bottom-0 z-40 bg-white border-t-2 border-[#FFE0D1] flex items-center justify-around py-2 px-2 shadow-lg max-w-[480px] mx-auto w-full">
+    <nav className="sticky bottom-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#FFE0D1] flex items-center justify-around h-16 px-2 shadow-sm w-full">
       <button
         id="nav-home"
         type="button"
         onClick={() => onSwitchScreen('home')}
-        className={`flex-1 flex flex-col items-center justify-center py-1 px-1 text-center transition-all cursor-pointer ${
+        className={`flex-1 min-h-[44px] flex flex-col items-center justify-center py-1 px-1 text-center transition-colors cursor-pointer ${
           currentScreen === 'home'
-            ? 'text-[#FF6B6B] font-black scale-105'
-            : 'text-gray-400 hover:text-[#2D3436] font-bold'
+            ? 'text-[#FF6B6B] font-black'
+            : 'text-gray-500 hover:text-[#2D3436] font-bold'
         }`}
       >
-        <Home className="w-5 h-5 mb-0.5 stroke-[2.5]" />
-        <span className="text-[10px] sm:text-[11px] leading-tight">ホーム</span>
+        <Home className="w-5 h-5 mb-0.5 stroke-[2.25]" />
+        <span className="text-[11px] leading-tight whitespace-nowrap">ホーム</span>
+      </button>
+
+      <button
+        id="nav-group"
+        type="button"
+        onClick={() => onSwitchScreen('group')}
+        className={`flex-1 min-h-[44px] flex flex-col items-center justify-center py-1 px-1 text-center transition-colors cursor-pointer ${
+          currentScreen === 'group'
+            ? 'text-[#FF6B6B] font-black'
+            : 'text-gray-500 hover:text-[#2D3436] font-bold'
+        }`}
+      >
+        <Users className="w-5 h-5 mb-0.5 stroke-[2.25]" />
+        <span className="text-[11px] leading-tight whitespace-nowrap">個人・仲間</span>
       </button>
 
       {hasActiveQuest && (
@@ -34,17 +48,14 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
           id="nav-quest"
           type="button"
           onClick={() => onSwitchScreen('quest-detail')}
-          className={`flex-1 flex flex-col items-center justify-center py-1 px-1 text-center transition-all cursor-pointer relative ${
+          className={`flex-1 min-h-[44px] flex flex-col items-center justify-center py-1 px-1 text-center transition-colors cursor-pointer ${
             currentScreen === 'quest-detail'
-              ? 'text-[#FF6B6B] font-black scale-105'
-              : 'text-[#4ECDC4] hover:text-[#0d9488] font-bold'
+              ? 'text-[#FF6B6B] font-black'
+              : 'text-[#0d9488] hover:text-[#0f766e] font-bold'
           }`}
         >
-          <div className="relative">
-            <Compass className="w-5 h-5 mb-0.5 stroke-[2.5] animate-pulse text-[#4ECDC4]" />
-            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#FF6B6B] border-2 border-white shadow-xs"></span>
-          </div>
-          <span className="text-[10px] sm:text-[11px] leading-tight">挑戦中</span>
+          <Compass className="w-5 h-5 mb-0.5 stroke-[2.25]" />
+          <span className="text-[11px] leading-tight whitespace-nowrap">挑戦中</span>
         </button>
       )}
 
@@ -52,28 +63,28 @@ export const NavigationBar: React.FC<NavigationBarProps> = ({
         id="nav-gallery"
         type="button"
         onClick={() => onSwitchScreen('gallery')}
-        className={`flex-1 flex flex-col items-center justify-center py-1 px-1 text-center transition-all cursor-pointer ${
+        className={`flex-1 min-h-[44px] flex flex-col items-center justify-center py-1 px-1 text-center transition-colors cursor-pointer ${
           currentScreen === 'gallery'
-            ? 'text-[#FF6B6B] font-black scale-105'
-            : 'text-gray-400 hover:text-[#2D3436] font-bold'
+            ? 'text-[#FF6B6B] font-black'
+            : 'text-gray-500 hover:text-[#2D3436] font-bold'
         }`}
       >
-        <GalleryIcon className="w-5 h-5 mb-0.5 stroke-[2.5]" />
-        <span className="text-[10px] sm:text-[11px] leading-tight">思い出</span>
+        <GalleryIcon className="w-5 h-5 mb-0.5 stroke-[2.25]" />
+        <span className="text-[11px] leading-tight whitespace-nowrap">思い出</span>
       </button>
 
       <button
         id="nav-coupon"
         type="button"
         onClick={() => onSwitchScreen('coupon')}
-        className={`flex-1 flex flex-col items-center justify-center py-1 px-1 text-center transition-all cursor-pointer ${
+        className={`flex-1 min-h-[44px] flex flex-col items-center justify-center py-1 px-1 text-center transition-colors cursor-pointer ${
           currentScreen === 'coupon'
-            ? 'text-[#FF6B6B] font-black scale-105'
-            : 'text-gray-400 hover:text-[#2D3436] font-bold'
+            ? 'text-[#FF6B6B] font-black'
+            : 'text-gray-500 hover:text-[#2D3436] font-bold'
         }`}
       >
-        <Ticket className="w-5 h-5 mb-0.5 stroke-[2.5]" />
-        <span className="text-[10px] sm:text-[11px] leading-tight">クーポン</span>
+        <Ticket className="w-5 h-5 mb-0.5 stroke-[2.25]" />
+        <span className="text-[11px] leading-tight whitespace-nowrap">クーポン</span>
       </button>
     </nav>
   );

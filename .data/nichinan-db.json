@@ -1,0 +1,364 @@
+{
+  "groups": [
+    {
+      "id": "group-nichi-01",
+      "name": "日南振徳高校 放課後探検隊",
+      "code": "NICHI-01",
+      "emoji": "🎒",
+      "description": "日南線の下校待ち時間に駅周辺の美味しいお店や映えスポットを発見するグループ！みんなでポイントためてクーポン使おう🚃✨",
+      "createdAt": "2026年10月1日",
+      "totalPoints": 940,
+      "level": 2,
+      "levelTitle": "油津マスター探検隊",
+      "members": [
+        {
+          "id": "user-aoi",
+          "name": "あおい (サッカー部)",
+          "avatar": "⚽️",
+          "role": "member",
+          "points": 250
+        },
+        {
+          "id": "user-ren",
+          "name": "レン (写真部)",
+          "avatar": "📸",
+          "role": "leader",
+          "points": 320
+        },
+        {
+          "id": "user-sakura",
+          "name": "さくら (吹奏楽部)",
+          "avatar": "🎷",
+          "role": "member",
+          "points": 210
+        },
+        {
+          "id": "user-hayato",
+          "name": "はやと",
+          "avatar": "🚲",
+          "role": "member",
+          "points": 160
+        },
+        {
+          "id": "user-mwycpbyy-0f4w",
+          "name": "日南振徳探検隊",
+          "avatar": "🐱",
+          "role": "member",
+          "points": 0
+        }
+      ],
+      "missions": [
+        {
+          "id": "gm-1",
+          "title": "放課後に駅周辺の思い出写真を3枚シェア",
+          "type": "post_count",
+          "current": 3,
+          "target": 3,
+          "unit": "枚",
+          "rewardPts": 100,
+          "completed": true
+        },
+        {
+          "id": "gm-2",
+          "title": "油津・飫肥駅のクエストをグループ合計3回クリア",
+          "type": "station_visit",
+          "targetStations": [
+            "油津駅",
+            "飫肥駅"
+          ],
+          "current": 2,
+          "target": 3,
+          "unit": "回",
+          "rewardPts": 200,
+          "completed": false
+        },
+        {
+          "id": "gm-3",
+          "title": "グループ累計1000pt達成でランクアップ！",
+          "type": "total_points",
+          "current": 940,
+          "target": 1000,
+          "unit": "pt",
+          "rewardPts": 150,
+          "completed": false
+        }
+      ],
+      "coverImage": "/assets/commons/aburatsu_station.jpg",
+      "coverCredit": "Photo: Sanjo (CC BY-SA 4.0) / Wikimedia Commons",
+      "coverSourceUrl": "https://commons.wikimedia.org/wiki/File:Aburatsu_Station_2018_01.JPG"
+    },
+    {
+      "id": "group-sweet-88",
+      "name": "放課後スイーツ＆カフェ同盟",
+      "code": "SWEET-88",
+      "emoji": "🍰",
+      "description": "飫肥・油津のスイーツやカフェメニューを全制覇する同盟！テスト期間の待ち時間はここで集合☕️🍧",
+      "createdAt": "2026年10月15日",
+      "totalPoints": 580,
+      "level": 2,
+      "levelTitle": "油津マスター探検隊",
+      "members": [
+        {
+          "id": "user-miyuu",
+          "name": "みゆう (甘党リーダー)",
+          "avatar": "🍓",
+          "role": "leader",
+          "points": 340
+        },
+        {
+          "id": "user-hinata",
+          "name": "ひなた",
+          "avatar": "🎀",
+          "role": "member",
+          "points": 240
+        }
+      ],
+      "missions": [
+        {
+          "id": "gm-s1",
+          "title": "スイーツ＆カフェの写真を3件投稿",
+          "type": "post_count",
+          "current": 1,
+          "target": 3,
+          "unit": "件",
+          "rewardPts": 120,
+          "completed": false
+        },
+        {
+          "id": "gm-s2",
+          "title": "グループ累計700pt達成！",
+          "type": "total_points",
+          "current": 580,
+          "target": 700,
+          "unit": "pt",
+          "rewardPts": 150,
+          "completed": false
+        }
+      ],
+      "coverImage": "/assets/commons/obi_otemon_street.jpg",
+      "coverCredit": "Photo: Naokijp (CC BY-SA 4.0) / Wikimedia Commons",
+      "coverSourceUrl": "https://commons.wikimedia.org/wiki/File:Obi,_Nichinan,_%C5%8Ctemon_Street_02.jpg"
+    }
+  ],
+  "memories": [
+    {
+      "id": "mem-1",
+      "questTitle": "アイスでひんやりタイム",
+      "imageSrc": "/assets/commons/shaved_ice.jpg",
+      "caption": "日南駅のベンチで部活終わりにひんやりかき氷！夕暮れ前のご褒美に最高でした🍧",
+      "pts": 50,
+      "createdAt": "15分前",
+      "authorId": "user-sakura",
+      "author": "さくら (吹奏楽部)",
+      "authorAvatar": "🎷",
+      "station": "日南駅",
+      "likes": 14,
+      "likedBy": [],
+      "minutes": 30,
+      "groupId": "group-nichi-01",
+      "scope": "both",
+      "reactions": {
+        "❤️": 5,
+        "🍦": 4,
+        "👏": 3
+      },
+      "reactionUsers": {},
+      "comments": [
+        {
+          "id": "c-1",
+          "authorId": "user-aoi",
+          "author": "あおい (サッカー部)",
+          "authorAvatar": "⚽️",
+          "text": "俺も部活終わり食べたかった！次の電車まであと25分あるし買いに行こうかな",
+          "createdAt": "10分前"
+        },
+        {
+          "id": "c-2",
+          "authorId": "user-ren",
+          "author": "レン (写真部)",
+          "authorAvatar": "📸",
+          "text": "夕焼けバックの構図最高！グループのミッションも進んだね✨",
+          "createdAt": "7分前"
+        }
+      ],
+      "imageCredit": "Photo: Andy Li (CC0) / Wikimedia Commons",
+      "imageSourceUrl": "https://commons.wikimedia.org/wiki/File:Kakig%C5%8Dri_in_Brighton_and_Hove_Japanese_Club_Open_Day_2023.jpg"
+    },
+    {
+      "id": "mem-2",
+      "questTitle": "駅前スナップ写真",
+      "imageSrc": "/assets/commons/obi_station.jpg",
+      "caption": "JR日南線・飫肥駅の和風駅舎と泰平踊りの像！青空の下で撮ったら旅気分がぐっと上がった🚃✨",
+      "pts": 30,
+      "createdAt": "1時間前",
+      "authorId": "user-ren",
+      "author": "レン (写真部)",
+      "authorAvatar": "📸",
+      "station": "飫肥駅",
+      "likes": 28,
+      "likedBy": [],
+      "minutes": 30,
+      "groupId": "group-nichi-01",
+      "scope": "both",
+      "reactions": {
+        "🚃": 8,
+        "❤️": 6,
+        "👏": 4
+      },
+      "reactionUsers": {},
+      "comments": [
+        {
+          "id": "c-3",
+          "authorId": "user-sakura",
+          "author": "さくら (吹奏楽部)",
+          "authorAvatar": "🎷",
+          "text": "飫肥駅の黄色い電車、光の当たり方がめっちゃ綺麗！待ち時間の有効活用すぎ👏",
+          "createdAt": "40分前"
+        }
+      ],
+      "imageCredit": "Photo: Tokyo-Good (CC BY-SA 4.0) / Wikimedia Commons",
+      "imageSourceUrl": "https://commons.wikimedia.org/wiki/File:Obi-station-building-2020.jpg"
+    },
+    {
+      "id": "mem-3",
+      "questTitle": "ドリンクバーで語り合い",
+      "imageSrc": "/assets/commons/cream_soda.jpg",
+      "caption": "次の電車まで1時間あったからテスト勉強＆進路相談。メロンソーダで乾杯しました☕️",
+      "pts": 100,
+      "createdAt": "3時間前",
+      "authorId": "user-miyuu",
+      "author": "みゆう (甘党リーダー)",
+      "authorAvatar": "🍓",
+      "station": "日南駅",
+      "likes": 21,
+      "likedBy": [],
+      "minutes": 60,
+      "groupId": "group-sweet-88",
+      "scope": "both",
+      "reactions": {
+        "🍹": 5,
+        "👏": 4
+      },
+      "reactionUsers": {},
+      "comments": [
+        {
+          "id": "c-4",
+          "authorId": "user-hinata",
+          "author": "ひなた",
+          "authorAvatar": "🎀",
+          "text": "ここ静かで集中できたね〜！次はケーキも頼もう🥞",
+          "createdAt": "2時間前"
+        }
+      ],
+      "imageCredit": "Photo: Manabu Itoh (CC BY-SA 2.0) / Wikimedia Commons",
+      "imageSourceUrl": "https://commons.wikimedia.org/wiki/File:%E3%82%AF%E3%83%AA%E3%83%BC%E3%83%A0%E3%82%BD%E3%83%BC%E3%83%80%E3%81%A7%E4%B9%BE%E6%9D%AF_(6950384038).jpg"
+    },
+    {
+      "id": "mem-4",
+      "questTitle": "油津港・堀川運河クルーズ散歩",
+      "imageSrc": "/assets/commons/horikawa_canal_bridge.jpg",
+      "caption": "2時間の待ち時間で油津の堀川運河と石造りの堀川橋をウォーキング！レトロな街並みと水面が綺麗すぎた🌊",
+      "pts": 220,
+      "createdAt": "昨日",
+      "authorId": "user-aoi",
+      "author": "あおい (サッカー部)",
+      "authorAvatar": "⚽️",
+      "station": "油津駅",
+      "likes": 39,
+      "likedBy": [],
+      "minutes": 120,
+      "groupId": "group-nichi-01",
+      "scope": "both",
+      "reactions": {
+        "🏃": 7,
+        "🌊": 6
+      },
+      "reactionUsers": {},
+      "comments": [
+        {
+          "id": "c-5",
+          "authorId": "user-ren",
+          "author": "レン (写真部)",
+          "authorAvatar": "📸",
+          "text": "2時間歩いたのすごい！運河の青さがめっちゃ映えてる！",
+          "createdAt": "昨日"
+        }
+      ],
+      "imageCredit": "Photo: Sanjo (Public Domain) / Wikimedia Commons",
+      "imageSourceUrl": "https://commons.wikimedia.org/wiki/File:Horikawa_canal_horikawa_bridge.jpg"
+    },
+    {
+      "id": "mem-5",
+      "questTitle": "地元食堂の絶品チキン南蛮＆おび天",
+      "imageSrc": "/assets/commons/chicken_nanban.jpg",
+      "caption": "待ち時間にご当地グルメを満喫！タルタルたっぷりのチキン南蛮最高😋",
+      "pts": 110,
+      "createdAt": "2日前",
+      "authorId": "user-kazuki",
+      "author": "カズキ@南郷",
+      "authorAvatar": "🍛",
+      "station": "飫肥駅",
+      "likes": 19,
+      "likedBy": [],
+      "minutes": 60,
+      "scope": "public",
+      "imageCredit": "Photo: Syced (CC0) / Wikimedia Commons",
+      "imageSourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%9D%B1%E4%BA%AC%E3%81%AE%E5%AE%AE%E5%B4%8E%E6%96%99%E7%90%86%E5%B0%82%E9%96%80%E5%BA%97%E3%81%A7%E3%83%81%E3%82%AD%E3%83%B3%E5%8D%97%E8%9B%AE.jpg"
+    },
+    {
+      "id": "mem-6",
+      "questTitle": "日南海岸・鬼の洗濯板ウォッチング",
+      "imageSrc": "/assets/commons/nichinan_coastline.jpg",
+      "imageCredit": "Photo: STA3816 (CC BY-SA 3.0) / Wikimedia Commons",
+      "imageSourceUrl": "https://commons.wikimedia.org/wiki/File:Nichinan_coastline.jpg",
+      "caption": "伊比井駅から海沿いへ！太平洋と鬼の洗濯板のスケールが圧巻でした🌊✨",
+      "pts": 160,
+      "createdAt": "3日前",
+      "authorId": "user-ren",
+      "author": "レン (写真部)",
+      "authorAvatar": "📸",
+      "station": "伊比井駅",
+      "likes": 26,
+      "likedBy": [],
+      "isLikedByMe": false,
+      "minutes": 90,
+      "groupId": "group-nichi-01",
+      "scope": "both",
+      "reactions": {
+        "🌊": 9,
+        "👏": 5
+      },
+      "reactionUsers": {},
+      "myReactions": [],
+      "comments": []
+    },
+    {
+      "id": "mem-7",
+      "questTitle": "飫肥城 大手門＆城下町ぶらり散歩",
+      "imageSrc": "/assets/commons/obi_castle_gate.jpg",
+      "imageCredit": "Photo: Naokijp (CC BY-SA 4.0) / Wikimedia Commons",
+      "imageSourceUrl": "https://commons.wikimedia.org/wiki/File:Obi,_Nichinan,_%C5%8Ctemon_Gate_of_Obi_Castle_02.jpg",
+      "caption": "飫肥城の大手門と石垣が迫力満点！食べ歩きチケット片手にのんびり待ち時間を満喫🏯",
+      "pts": 140,
+      "createdAt": "4日前",
+      "authorId": "user-miyuu",
+      "author": "みゆう (甘党リーダー)",
+      "authorAvatar": "🍓",
+      "station": "飫肥駅",
+      "likes": 24,
+      "likedBy": [],
+      "isLikedByMe": false,
+      "minutes": 90,
+      "groupId": "group-sweet-88",
+      "scope": "both",
+      "reactions": {
+        "❤️": 7,
+        "👏": 4
+      },
+      "reactionUsers": {},
+      "myReactions": [],
+      "comments": []
+    }
+  ],
+  "migratedCommonsV1": true
+}
