@@ -4,6 +4,8 @@ import confetti from 'canvas-confetti';
 import { Group, MemoryPost, QuestMinutes, UserProfile } from '../types';
 import { compressImageFile } from '../utils/imageCompression';
 import { COMMONS_IMAGE_CATALOG, CommonsImageAsset } from '../data/commonsAssets';
+import { checkTexts } from '../utils/moderation';
+import { PostSafetyNotice } from './PostSafetyNotice';
 
 interface GroupPostModalProps {
   isOpen: boolean;
@@ -40,6 +42,7 @@ export const GroupPostModal: React.FC<GroupPostModalProps> = ({
   const [isCompressing, setIsCompressing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string>('');
+  const [agreedToRules, setAgreedToRules] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -88,6 +91,15 @@ export const GroupPostModal: React.FC<GroupPostModalProps> = ({
       setError('タイトルを入力してください');
       return;
     }
+    const textCheck = checkTexts(title, caption);
+    if (!textCheck.ok) {
+      setError(textCheck.reason || '入力内容を見直してください');
+      return;
+    }
+    if (!agreedToRules) {
+      setError('「投稿する前に確認しよう」のルールを確認して、チェックを入れてください');
+      return;
+    }
 
     setIsSubmitting(true);
 
@@ -134,7 +146,11 @@ export const GroupPostModal: React.FC<GroupPostModalProps> = ({
       setTitle('');
       setCaption('');
       setError('');
+      setAgreedToRules(false);
       onClose();
+    } catch (err) {
+      // サーバーで断られた場合は入力内容を残したまま理由を表示する
+      setError(err instanceof Error && err.message ? err.message : '投稿できませんでした');
     } finally {
       setIsSubmitting(false);
     }
@@ -397,6 +413,8 @@ export const GroupPostModal: React.FC<GroupPostModalProps> = ({
               )}
             </div>
           </div>
+
+          <PostSafetyNotice agreed={agreedToRules} onChange={setAgreedToRules} />
 
           {error && (
             <div className="flex items-center gap-1.5 text-xs font-bold text-red-600 bg-red-50 p-2.5 rounded-xl border border-red-200">

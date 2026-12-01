@@ -1,9 +1,11 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { INITIAL_GROUPS } from './src/data/initialGroups.ts';
 import { INITIAL_MEMORIES } from './src/data/initialMemories.ts';
+import { checkTexts, REPORT_HIDE_THRESHOLD, REPORT_REASONS } from './src/utils/moderation.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -77,6 +79,10 @@ interface MemoryPost {
   comments?: GroupComment[];
   reactions?: Record<string, number>;
   reactionUsers?: Record<string, string[]>;
+  // モデレーション用（クライアントには送らない）
+  reports?: { userId: string; reason: string; at: string }[];
+  hidden?: boolean;
+  hiddenReason?: 'reports' | 'admin';
 }
 
 interface DatabaseState {
@@ -183,8 +189,56 @@ function computeGroupLevel(totalPoints: number): { level: number; levelTitle: st
 let db: DatabaseState = loadDatabase();
 const sseClients = new Set<express.Response>();
 
+// 非表示になった投稿を除き、通報者などの内部情報を取り除いた「公開用」の投稿一覧
+function publicMemories(): MemoryPost[] {
+  return db.memories
+    .filter((m) => !m.hidden)
+    .map(({ reports: _reports, hidden: _hidden, hiddenReason: _hiddenReason, ...rest }) => rest);
+}
+
+function publicPost(post: MemoryPost): MemoryPost {
+  const { reports: _reports, hidden: _hidden, hiddenReason: _hiddenReason, ...rest } = post;
+  return rest;
+}
+
+// 写真として受け付けるのは、端末で撮った画像（data:image/...）か、アプリ内の画像、
+// Wikimedia Commonsの画像だけにする（javascript: などの危険なURLを防ぐ）
+function isAllowedImageSrc(src: string): boolean {
+  if (/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(src)) return true;
+  if (/^\/(assets|src\/assets)\/[\w\-./]+$/.test(src) && !src.includes('..')) return true;
+  if (/^https:\/\/upload\.wikimedia\.org\/[^\s"'<>]+$/.test(src)) return true;
+  return false;
+}
+
+// 同じ端末（IPアドレス）からの連続投稿を制限する簡易レート制限
+function createRateLimiter(limit: number, windowMs: number) {
+  const hits = new Map<string, number[]>();
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const key = req.ip || 'unknown';
+    const now = Date.now();
+    const recent = (hits.get(key) || []).filter((t) => now - t < windowMs);
+    if (recent.length >= limit) {
+      res.status(429).json({ error: '短時間に送信しすぎです。少し時間をおいてからもう一度お試しください。' });
+      return;
+    }
+    recent.push(now);
+    hits.set(key, recent);
+    next();
+  };
+}
+
+// 管理者用APIのトークン確認（環境変数 ADMIN_TOKEN が未設定なら管理APIは無効）
+function isAdmin(req: express.Request): boolean {
+  const expected = process.env.ADMIN_TOKEN;
+  const given = req.get('x-admin-token');
+  if (!expected || expected.length < 12 || !given) return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 function broadcastSync() {
-  const payload = `data: ${JSON.stringify({ type: 'sync', groups: db.groups, memories: db.memories })}\n\n`;
+  const payload = `data: ${JSON.stringify({ type: 'sync', groups: db.groups, memories: publicMemories() })}\n\n`;
   for (const client of sseClients) {
     try {
       client.write(payload);
@@ -196,14 +250,20 @@ function broadcastSync() {
 
 async function startServer() {
   const app = express();
+  // Nginx（同じサーバー内）経由のアクセスでも、利用者の本当のIPでレート制限する
+  app.set('trust proxy', 'loopback');
   app.use(express.json({ limit: '5mb' }));
+
+  const postLimiter = createRateLimiter(6, 60_000); // 投稿: 1分に6件まで
+  const commentLimiter = createRateLimiter(15, 60_000); // コメント: 1分に15件まで
+  const reportLimiter = createRateLimiter(10, 60_000); // 通報: 1分に10件まで
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
   });
 
   app.get('/api/state', (_req, res) => {
-    res.json({ groups: db.groups, memories: db.memories });
+    res.json({ groups: db.groups, memories: publicMemories() });
   });
 
   app.get('/api/events', (req, res) => {
@@ -211,7 +271,7 @@ async function startServer() {
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders?.();
-    res.write(`data: ${JSON.stringify({ type: 'sync', groups: db.groups, memories: db.memories })}\n\n`);
+    res.write(`data: ${JSON.stringify({ type: 'sync', groups: db.groups, memories: publicMemories() })}\n\n`);
     sseClients.add(res);
 
     const keepAlive = setInterval(() => {
@@ -243,6 +303,11 @@ async function startServer() {
 
     if (!name || !user?.id) {
       res.status(400).json({ error: 'グループ名とユーザー情報が必要です' });
+      return;
+    }
+    const groupCheck = checkTexts(name, description, user.name);
+    if (!groupCheck.ok) {
+      res.status(400).json({ error: groupCheck.reason });
       return;
     }
 
@@ -328,6 +393,11 @@ async function startServer() {
       res.status(404).json({ error: '該当するグループが見つかりませんでした' });
       return;
     }
+    const joinCheck = checkTexts(user?.name);
+    if (!joinCheck.ok) {
+      res.status(400).json({ error: joinCheck.reason });
+      return;
+    }
 
     if (user?.id) {
       const existingMember = target.members.find((m) => m.id === user.id);
@@ -371,6 +441,11 @@ async function startServer() {
       res.status(403).json({ error: 'リーダーのみグループを編集できます' });
       return;
     }
+    const editCheck = checkTexts(name, description);
+    if (!editCheck.ok) {
+      res.status(400).json({ error: editCheck.reason });
+      return;
+    }
 
     if (name && name.trim()) target.name = name.trim().slice(0, 24);
     if (description !== undefined) target.description = description.trim().slice(0, 80);
@@ -411,6 +486,11 @@ async function startServer() {
       res.status(400).json({ error: 'user id required' });
       return;
     }
+    const profileCheck = checkTexts(name);
+    if (!profileCheck.ok) {
+      res.status(400).json({ error: profileCheck.reason });
+      return;
+    }
 
     let changed = false;
     for (const g of db.groups) {
@@ -430,15 +510,36 @@ async function startServer() {
   });
 
   // Create Memory Post (with accurate mission evaluation & bonus points)
-  app.post('/api/memories', (req, res) => {
-    const payload = req.body as Omit<MemoryPost, 'id' | 'createdAt' | 'likes'>;
+  app.post('/api/memories', postLimiter, (req, res) => {
+    // 通報・非表示の状態はクライアントから書き換えられないように取り除く
+    const {
+      reports: _reports,
+      hidden: _hidden,
+      hiddenReason: _hiddenReason,
+      ...payload
+    } = req.body as Omit<MemoryPost, 'id' | 'createdAt' | 'likes'>;
     if (!payload?.questTitle || !payload?.imageSrc) {
       res.status(400).json({ error: 'タイトルと写真が必要です' });
+      return;
+    }
+    if (!payload.authorId) {
+      res.status(400).json({ error: 'ユーザー情報が必要です' });
+      return;
+    }
+    if (typeof payload.imageSrc !== 'string' || !isAllowedImageSrc(payload.imageSrc)) {
+      res.status(400).json({ error: '対応していない画像形式です' });
+      return;
+    }
+    const textCheck = checkTexts(payload.questTitle, payload.caption, payload.author);
+    if (!textCheck.ok) {
+      res.status(400).json({ error: textCheck.reason });
       return;
     }
 
     const post: MemoryPost = {
       ...payload,
+      questTitle: String(payload.questTitle).slice(0, 40),
+      caption: payload.caption ? String(payload.caption).slice(0, 120) : undefined,
       id: `post-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       createdAt: 'たった今',
       likes: 1,
@@ -517,21 +618,29 @@ async function startServer() {
 
     saveDatabase(db);
     broadcastSync();
-    res.json({ post, groups: db.groups, memories: db.memories, bonusPts, newlyCompletedMissions });
+    res.json({
+      post: publicPost(post),
+      groups: db.groups,
+      memories: publicMemories(),
+      bonusPts,
+      newlyCompletedMissions,
+    });
   });
 
   // Delete Memory Post (owner only)
   app.delete('/api/memories/:id', (req, res) => {
     const { id } = req.params;
-    const { userId } = req.body as { userId?: string };
+    const { userId } = (req.body || {}) as { userId?: string };
     const idx = db.memories.findIndex((m) => m.id === id);
     if (idx === -1) {
       res.status(404).json({ error: '投稿が見つかりません' });
       return;
     }
 
+    // 投稿者本人であることが確認できた場合だけ削除できる
+    // （以前は userId を送らないと誰でも削除できてしまっていた）
     const post = db.memories[idx];
-    if (post.authorId && userId && post.authorId !== userId) {
+    if (!userId || !post.authorId || post.authorId !== userId) {
       res.status(403).json({ error: '自分の投稿のみ削除できます' });
       return;
     }
@@ -539,14 +648,14 @@ async function startServer() {
     db.memories.splice(idx, 1);
     saveDatabase(db);
     broadcastSync();
-    res.json({ memories: db.memories });
+    res.json({ memories: publicMemories() });
   });
 
   // Toggle Like
   app.post('/api/memories/:id/like', (req, res) => {
     const { id } = req.params;
     const { userId } = req.body as { userId: string };
-    const post = db.memories.find((m) => m.id === id);
+    const post = db.memories.find((m) => m.id === id && !m.hidden);
     if (!post) {
       res.status(404).json({ error: '投稿が見つかりません' });
       return;
@@ -563,14 +672,14 @@ async function startServer() {
 
     saveDatabase(db);
     broadcastSync();
-    res.json({ post, memories: db.memories });
+    res.json({ post: publicPost(post), memories: publicMemories() });
   });
 
   // Toggle Emoji Reaction
   app.post('/api/memories/:id/react', (req, res) => {
     const { id } = req.params;
     const { emoji, userId } = req.body as { emoji: string; userId: string };
-    const post = db.memories.find((m) => m.id === id);
+    const post = db.memories.find((m) => m.id === id && !m.hidden);
     if (!post) {
       res.status(404).json({ error: '投稿が見つかりません' });
       return;
@@ -590,23 +699,28 @@ async function startServer() {
 
     saveDatabase(db);
     broadcastSync();
-    res.json({ post, memories: db.memories });
+    res.json({ post: publicPost(post), memories: publicMemories() });
   });
 
   // Add Comment
-  app.post('/api/memories/:id/comments', (req, res) => {
+  app.post('/api/memories/:id/comments', commentLimiter, (req, res) => {
     const { id } = req.params;
     const { text, user } = req.body as {
       text: string;
       user: { id: string; name: string; avatar: string };
     };
-    const post = db.memories.find((m) => m.id === id);
+    const post = db.memories.find((m) => m.id === id && !m.hidden);
     if (!post) {
       res.status(404).json({ error: '投稿が見つかりません' });
       return;
     }
     if (!text?.trim()) {
       res.status(400).json({ error: 'コメントを入力してください' });
+      return;
+    }
+    const commentCheck = checkTexts(text, user?.name);
+    if (!commentCheck.ok) {
+      res.status(400).json({ error: commentCheck.reason });
       return;
     }
 
@@ -622,7 +736,121 @@ async function startServer() {
 
     saveDatabase(db);
     broadcastSync();
-    res.json({ post, memories: db.memories });
+    res.json({ post: publicPost(post), memories: publicMemories() });
+  });
+
+  // Report Memory Post（通報）
+  // 1人1回まで。REPORT_HIDE_THRESHOLD 人から通報されたら自動で非表示にし、管理者の確認を待つ。
+  app.post('/api/memories/:id/report', reportLimiter, (req, res) => {
+    const { id } = req.params;
+    const { userId, reason } = (req.body || {}) as { userId?: string; reason?: string };
+    const post = db.memories.find((m) => m.id === id && !m.hidden);
+    if (!post) {
+      res.status(404).json({ error: '投稿が見つかりません' });
+      return;
+    }
+    if (!userId) {
+      res.status(400).json({ error: 'ユーザー情報が必要です' });
+      return;
+    }
+    if (post.authorId === userId) {
+      res.status(400).json({ error: '自分の投稿は通報できません（削除してください）' });
+      return;
+    }
+
+    const safeReason = (REPORT_REASONS as readonly string[]).includes(reason || '')
+      ? (reason as string)
+      : 'その他';
+    post.reports = post.reports || [];
+    if (!post.reports.some((r) => r.userId === userId)) {
+      post.reports.push({ userId, reason: safeReason, at: new Date().toISOString() });
+    }
+
+    if (post.reports.length >= REPORT_HIDE_THRESHOLD) {
+      post.hidden = true;
+      post.hiddenReason = 'reports';
+    }
+
+    saveDatabase(db);
+    broadcastSync();
+    res.json({ hidden: Boolean(post.hidden), memories: publicMemories() });
+  });
+
+  // ===== 管理者用API（ヘッダー x-admin-token に ADMIN_TOKEN を付けて呼び出す） =====
+
+  // 通報された投稿・非表示中の投稿の一覧
+  app.get('/api/admin/reports', (req, res) => {
+    if (!isAdmin(req)) {
+      res.status(403).json({ error: 'forbidden' });
+      return;
+    }
+    const items = db.memories
+      .filter((m) => m.hidden || (m.reports && m.reports.length > 0))
+      .map((m) => ({
+        id: m.id,
+        questTitle: m.questTitle,
+        caption: m.caption,
+        author: m.author,
+        station: m.station,
+        hidden: Boolean(m.hidden),
+        hiddenReason: m.hiddenReason,
+        reports: (m.reports || []).map((r) => ({ reason: r.reason, at: r.at })),
+      }));
+    res.json({ items });
+  });
+
+  // 問題なしと判断した投稿を再表示する（通報もリセット）
+  app.post('/api/admin/memories/:id/restore', (req, res) => {
+    if (!isAdmin(req)) {
+      res.status(403).json({ error: 'forbidden' });
+      return;
+    }
+    const post = db.memories.find((m) => m.id === req.params.id);
+    if (!post) {
+      res.status(404).json({ error: '投稿が見つかりません' });
+      return;
+    }
+    post.hidden = false;
+    post.hiddenReason = undefined;
+    post.reports = [];
+    saveDatabase(db);
+    broadcastSync();
+    res.json({ ok: true });
+  });
+
+  // 管理者が投稿を非表示にする
+  app.post('/api/admin/memories/:id/hide', (req, res) => {
+    if (!isAdmin(req)) {
+      res.status(403).json({ error: 'forbidden' });
+      return;
+    }
+    const post = db.memories.find((m) => m.id === req.params.id);
+    if (!post) {
+      res.status(404).json({ error: '投稿が見つかりません' });
+      return;
+    }
+    post.hidden = true;
+    post.hiddenReason = 'admin';
+    saveDatabase(db);
+    broadcastSync();
+    res.json({ ok: true });
+  });
+
+  // 管理者が投稿を完全に削除する
+  app.delete('/api/admin/memories/:id', (req, res) => {
+    if (!isAdmin(req)) {
+      res.status(403).json({ error: 'forbidden' });
+      return;
+    }
+    const idx = db.memories.findIndex((m) => m.id === req.params.id);
+    if (idx === -1) {
+      res.status(404).json({ error: '投稿が見つかりません' });
+      return;
+    }
+    db.memories.splice(idx, 1);
+    saveDatabase(db);
+    broadcastSync();
+    res.json({ ok: true });
   });
 
   // Vite dev middleware or static production build

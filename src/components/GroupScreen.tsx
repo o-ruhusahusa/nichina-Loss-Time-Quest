@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { Group, MemoryPost, SoloMission, UserProfile } from '../types';
 import { COMMONS_IMAGE_CATALOG } from '../data/commonsAssets';
+import { ReportPostButton } from './ReportPostButton';
 import { SOLO_MISSIONS, computeSoloLevel } from '../data/soloMissions';
 
 interface GroupScreenProps {
@@ -54,6 +55,7 @@ interface GroupScreenProps {
   ) => void;
   onLeaveGroup: (groupId: string) => void;
   onDeleteMemory: (memoryId: string) => void;
+  onReportMemory: (memoryId: string, reason: string) => void;
   memories: MemoryPost[];
   onToggleReaction: (memoryId: string, emoji: string) => void;
   onAddComment: (memoryId: string, commentText: string) => void;
@@ -82,6 +84,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
   onUpdateGroup,
   onLeaveGroup,
   onDeleteMemory,
+  onReportMemory,
   memories,
   onToggleReaction,
   onAddComment,
@@ -1088,6 +1091,11 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
+                        )}
+                        {!isMine && (
+                          <ReportPostButton
+                            onReport={(reason) => onReportMemory(item.id, reason)}
+                          />
                         )}
                       </div>
                     </div>

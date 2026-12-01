@@ -14,6 +14,7 @@ import {
   User,
 } from 'lucide-react';
 import { MemoryPost, Group, UserProfile } from '../types';
+import { ReportPostButton } from './ReportPostButton';
 
 const REACTION_EMOJIS = ['❤️', '👏', '🍦', '🚃', '🏃'];
 
@@ -23,6 +24,7 @@ interface GalleryScreenProps {
   onToggleReaction: (memoryId: string, emoji: string) => void;
   onAddComment: (memoryId: string, commentText: string) => void;
   onDeleteMemory: (memoryId: string) => void;
+  onReportMemory: (memoryId: string, reason: string) => void;
   onOpenPostModal: (defaultScope?: 'public' | 'private') => void;
   activeGroup?: Group | null;
   profile: UserProfile;
@@ -35,6 +37,7 @@ export const GalleryScreen: React.FC<GalleryScreenProps> = ({
   onToggleReaction,
   onAddComment,
   onDeleteMemory,
+  onReportMemory,
   onOpenPostModal,
   activeGroup,
   profile,
@@ -517,6 +520,19 @@ export const GalleryScreen: React.FC<GalleryScreenProps> = ({
                       </div>
                     </div>
                   )}
+                </div>
+              )}
+
+              {/* Report others' posts */}
+              {activeModalPost.authorId !== profile.id && (
+                <div className="pt-1">
+                  <ReportPostButton
+                    variant="text"
+                    onReport={(reason) => {
+                      onReportMemory(activeModalPost.id, reason);
+                      setActiveModalPostId(null);
+                    }}
+                  />
                 </div>
               )}
 

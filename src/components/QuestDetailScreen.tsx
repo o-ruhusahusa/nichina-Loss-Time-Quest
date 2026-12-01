@@ -13,6 +13,8 @@ import confetti from 'canvas-confetti';
 import { Quest, MemoryPost, Group, UserProfile } from '../types';
 import { compressImageFile } from '../utils/imageCompression';
 import { COMMONS_IMAGE_CATALOG, CommonsImageAsset } from '../data/commonsAssets';
+import { checkTexts } from '../utils/moderation';
+import { PostSafetyNotice } from './PostSafetyNotice';
 
 interface QuestDetailScreenProps {
   quest: Quest | null;
@@ -45,6 +47,8 @@ export const QuestDetailScreen: React.FC<QuestDetailScreenProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showError, setShowError] = useState(false);
   const [imageError, setImageError] = useState(false);
+  const [agreedToRules, setAgreedToRules] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!quest) {
@@ -91,6 +95,16 @@ export const QuestDetailScreen: React.FC<QuestDetailScreenProps> = ({
       setShowError(true);
       return;
     }
+    const textCheck = checkTexts(caption);
+    if (!textCheck.ok) {
+      setSubmitError(textCheck.reason || '入力内容を見直してください');
+      return;
+    }
+    if (!agreedToRules) {
+      setSubmitError('「投稿する前に確認しよう」のルールを確認して、チェックを入れてください');
+      return;
+    }
+    setSubmitError('');
 
     setIsSubmitting(true);
 
@@ -134,6 +148,8 @@ export const QuestDetailScreen: React.FC<QuestDetailScreenProps> = ({
         myReactions: ['❤️'],
         comments: [],
       });
+    } catch (err) {
+      setSubmitError(err instanceof Error && err.message ? err.message : '投稿できませんでした');
     } finally {
       setIsSubmitting(false);
     }
@@ -412,6 +428,15 @@ export const QuestDetailScreen: React.FC<QuestDetailScreenProps> = ({
             className="w-full text-xs font-bold px-3.5 py-2.5 rounded-2xl border-2 border-[#FFE0D1] bg-[#FFF9F2] focus:bg-white focus:border-[#4ECDC4] focus:outline-none transition-colors"
           />
         </div>
+
+        <PostSafetyNotice agreed={agreedToRules} onChange={setAgreedToRules} />
+
+        {submitError && (
+          <div className="flex items-center gap-1.5 text-xs font-bold text-red-600 bg-red-50 p-2.5 rounded-xl border border-red-200">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>{submitError}</span>
+          </div>
+        )}
 
         <button
           id="complete-quest-btn"

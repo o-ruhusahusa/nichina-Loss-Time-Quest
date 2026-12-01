@@ -31,6 +31,7 @@ import { INITIAL_COUPONS } from './data/coupons';
 import { INITIAL_MEMORIES } from './data/initialMemories';
 import { INITIAL_GROUPS } from './data/initialGroups';
 import { findNearestStation, formatDistanceKm } from './utils/stationGeo';
+import { checkTexts } from './utils/moderation';
 import { CheckCircle2, BellRing, X } from 'lucide-react';
 
 function loadOrCreateProfile(): UserProfile {
@@ -231,6 +232,25 @@ export default function App() {
     }
   });
 
+  // 自分が通報した投稿（この端末では表示しない）
+  const [reportedPostIds, setReportedPostIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('nichinan_reported_posts');
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('nichinan_reported_posts', JSON.stringify(reportedPostIds));
+    } catch {
+      // ignore
+    }
+  }, [reportedPostIds]);
+
   // Play Mode ('solo' vs 'group')
   const [playMode, setPlayMode] = useState<'solo' | 'group'>(() => {
     try {
@@ -295,6 +315,7 @@ export default function App() {
     () =>
       memories
         .filter((m) => !(m.scope === 'private' && m.authorId !== profile.id))
+        .filter((m) => !reportedPostIds.includes(m.id))
         .map((m) => {
           const myReactions = Object.entries(m.reactionUsers || {})
             .filter(([, userIds]) => Array.isArray(userIds) && userIds.includes(profile.id))
@@ -307,7 +328,7 @@ export default function App() {
               m.reactionUsers !== undefined ? myReactions : m.myReactions,
           };
         }),
-    [memories, profile.id]
+    [memories, profile.id, reportedPostIds]
   );
 
   // Derived: count of user's own memories
@@ -631,7 +652,28 @@ export default function App() {
   }, [departureTime, showToast]);
 
   // Profile Update Handler
+  // 不適切な言葉や個人情報が入っていたら、送信する前に止めて理由を表示する
+  const rejectIfUnsafe = (...texts: (string | undefined)[]): boolean => {
+    const result = checkTexts(...texts);
+    if (!result.ok) {
+      showToast(result.reason || '入力内容を見直してください', 'alert');
+      return true;
+    }
+    return false;
+  };
+
+  // サーバーが送信を断った（4xx）ときのエラーメッセージを取り出す
+  const readServerError = async (res: Response): Promise<string> => {
+    try {
+      const data = (await res.json()) as { error?: string };
+      return data.error || '送信できませんでした';
+    } catch {
+      return '送信できませんでした';
+    }
+  };
+
   const handleSaveProfile = async (updated: UserProfile) => {
+    if (rejectIfUnsafe(updated.name)) return;
     setProfile(updated);
     setGroups((prev) =>
       prev.map((g) => ({
@@ -664,6 +706,7 @@ export default function App() {
   const handleCreateGroup = async (
     data: Omit<Group, 'id' | 'createdAt' | 'members' | 'totalPoints' | 'level' | 'levelTitle'>
   ) => {
+    if (rejectIfUnsafe(data.name, data.description)) return;
     try {
       const res = await fetch('/api/groups', {
         method: 'POST',
@@ -820,6 +863,7 @@ export default function App() {
       coverSourceUrl?: string;
     }
   ) => {
+    if (rejectIfUnsafe(data.name, data.description)) return;
     try {
       const res = await fetch(`/api/groups/${encodeURIComponent(groupId)}`, {
         method: 'PATCH',
@@ -975,12 +1019,21 @@ export default function App() {
     newPost: Omit<MemoryPost, 'id' | 'createdAt' | 'likes' | 'isLikedByMe'>
   ) => {
     const isNewStationStamp = !stationCounts[newPost.station];
+    const preCheck = checkTexts(newPost.questTitle, newPost.caption, newPost.author);
+    if (!preCheck.ok) {
+      showToast(preCheck.reason || '入力内容を見直してください', 'alert');
+      throw new Error(preCheck.reason);
+    }
+    let rejected: string | null = null;
     try {
       const res = await fetch('/api/memories', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newPost),
       });
+      if (!res.ok && res.status >= 400 && res.status < 500) {
+        rejected = await readServerError(res);
+      }
       if (res.ok) {
         const result = (await res.json()) as {
           post: MemoryPost;
@@ -1011,6 +1064,11 @@ export default function App() {
       }
     } catch {
       // fallback
+    }
+    // サーバーが内容を理由に断った投稿は、端末内にも保存しない
+    if (rejected) {
+      showToast(rejected, 'alert');
+      throw new Error(rejected);
     }
 
     const post: MemoryPost = {
@@ -1044,12 +1102,21 @@ export default function App() {
     newPost: Omit<MemoryPost, 'id' | 'createdAt' | 'likes' | 'isLikedByMe'>
   ) => {
     const isNewStationStamp = Boolean(newPost.station && !stationCounts[newPost.station]);
+    const preCheck = checkTexts(newPost.questTitle, newPost.caption, newPost.author);
+    if (!preCheck.ok) {
+      showToast(preCheck.reason || '入力内容を見直してください', 'alert');
+      throw new Error(preCheck.reason);
+    }
+    let rejected: string | null = null;
     try {
       const res = await fetch('/api/memories', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newPost),
       });
+      if (!res.ok && res.status >= 400 && res.status < 500) {
+        rejected = await readServerError(res);
+      }
       if (res.ok) {
         const result = (await res.json()) as {
           post: MemoryPost;
@@ -1082,6 +1149,10 @@ export default function App() {
       }
     } catch {
       // fallback
+    }
+    if (rejected) {
+      showToast(rejected, 'alert');
+      throw new Error(rejected);
     }
 
     const post: MemoryPost = {
@@ -1120,12 +1191,39 @@ export default function App() {
         showToast('投稿を削除しました', 'info');
         return;
       }
+      if (res.status >= 400 && res.status < 500) {
+        showToast(await readServerError(res), 'alert');
+        return;
+      }
     } catch {
       // fallback
     }
 
     setMemories((prev) => prev.filter((m) => m.id !== memoryId));
     showToast('投稿を削除しました', 'info');
+  };
+
+  // Report Memory Post（通報）: 通報した本人の画面からはすぐに見えなくし、
+  // 一定数の通報が集まるとサーバー側で全員から非表示になる
+  const handleReportMemory = async (memoryId: string, reason: string) => {
+    try {
+      const res = await fetch(`/api/memories/${encodeURIComponent(memoryId)}/report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: profile.id, reason }),
+      });
+      if (res.ok) {
+        const result = (await res.json()) as { memories: MemoryPost[] };
+        setMemories(result.memories);
+      } else if (res.status >= 400 && res.status < 500 && res.status !== 404) {
+        showToast(await readServerError(res), 'alert');
+        return;
+      }
+    } catch {
+      // オフラインでも自分の画面からは隠す
+    }
+    setReportedPostIds((prev) => (prev.includes(memoryId) ? prev : [...prev, memoryId]));
+    showToast('通報を受け付けました。この投稿は表示されなくなります', 'info');
   };
 
   // Coupon Actions
@@ -1219,6 +1317,7 @@ export default function App() {
 
   // Comment Action
   const handleAddComment = async (memoryId: string, text: string) => {
+    if (rejectIfUnsafe(text)) return;
     try {
       const res = await fetch(`/api/memories/${encodeURIComponent(memoryId)}/comments`, {
         method: 'POST',
@@ -1228,6 +1327,10 @@ export default function App() {
       if (res.ok) {
         const result = (await res.json()) as { memories: MemoryPost[] };
         setMemories(result.memories);
+        return;
+      }
+      if (res.status >= 400 && res.status < 500) {
+        showToast(await readServerError(res), 'alert');
         return;
       }
     } catch {
@@ -1313,6 +1416,7 @@ export default function App() {
               onUpdateGroup={handleUpdateGroup}
               onLeaveGroup={handleLeaveGroup}
               onDeleteMemory={handleDeleteMemory}
+              onReportMemory={handleReportMemory}
               memories={hydratedMemories}
               onToggleReaction={handleToggleReaction}
               onAddComment={handleAddComment}
@@ -1339,6 +1443,7 @@ export default function App() {
               onToggleReaction={handleToggleReaction}
               onAddComment={handleAddComment}
               onDeleteMemory={handleDeleteMemory}
+              onReportMemory={handleReportMemory}
               onOpenPostModal={(defaultScope) => {
                 setPostModalDefaultScope(defaultScope || 'public');
                 setIsGroupPostOpen(true);
