@@ -7,14 +7,14 @@ HTTPSリバースプロキシとして使い、Node.jsアプリはポート3000�
 
 ## 作業前の準備
 
-- AWS Academy Learner Labを開始し、Elastic IP `13.216.173.47` が割り当てられた
+- AWS Academy Learner Labを開始し、Elastic IP `98.86.96.79` が割り当てられた
   リージョンを使用します。EC2インスタンスにこのElastic IPを関連付けます。
 - Ubuntu Server 24.04 LTS（64-bit）を使います。インスタンスサイズは授業アカウント
   の制限に従ってください。インスタンス上でビルドするため、メモリは2 GiB以上を
   推奨します。セットアップ時にNode.js 22系とnpm依存関係を導入します。
 - セキュリティグループのインバウンドルールは、SSH（22）を自分のIPだけに制限し、
   HTTP（80）とHTTPS（443）を全体に許可します。ポート3000は開放しません。
-- DuckDNSで `nichinan-time.duckdns.org` のIPを `13.216.173.47` に設定します。
+- DuckDNSで `nichinan-jikan.duckdns.org` のIPを `98.86.96.79` に設定します。
   セットアップスクリプトは証明書取得前にDNSを確認します。
 - Let's Encryptの更新通知に使うメールアドレスを用意します。
 
@@ -35,7 +35,7 @@ HTTPSリバースプロキシとして使い、Node.jsアプリはポート3000�
 Windows PowerShellからEC2へ接続します（鍵ファイル名を置き換えてください）。
 
 ```powershell
-ssh -i "$HOME\Downloads\<key-file>.pem" ubuntu@13.216.173.47
+ssh -i "$HOME\Downloads\<key-file>.pem" ubuntu@98.86.96.79
 ```
 
 EC2のSSHセッションで、リポジトリを取得してセットアップを実行します。
@@ -46,7 +46,7 @@ git clone https://github.com/o-ruhusahusa/nichina-Loss-Time-Quest.git ~/nichinan
 
 入力を求められたらLet's Encrypt用メールアドレスを入力します。DNSが指定のElastic IP
 に向いていることを確認してから、アプリのインストール／ビルド、サービス起動、Nginx
-設定、HTTPS証明書の取得を行います。完了後、<https://nichinan-time.duckdns.org> を
+設定、HTTPS証明書の取得を行います。完了後、<https://nichinan-jikan.duckdns.org> を
 開いて確認します。
 
 ## アプリの更新
@@ -67,7 +67,7 @@ npm依存関係の導入、フロントエンドの再ビルド、サービス�
 ```bash
 sudo systemctl status nichinan-time --no-pager
 sudo journalctl -u nichinan-time -n 100 --no-pager
-curl -fsS https://nichinan-time.duckdns.org/api/health
+curl -fsS https://nichinan-jikan.duckdns.org/api/health
 ```
 
 ヘルスチェックの期待値は `{"ok":true}` です。NginxがHTTPSを終端し、ライブイベント
