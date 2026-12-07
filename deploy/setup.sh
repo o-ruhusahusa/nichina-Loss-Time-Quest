@@ -3,8 +3,8 @@ set -Eeuo pipefail
 
 APP_DIR="/opt/nichinan-time"
 SERVICE_USER="nichinan-time"
-DOMAIN="${DOMAIN:-nichinan-time.duckdns.org}"
-EXPECTED_IP="${EXPECTED_IP:-13.216.173.47}"
+DOMAIN="${DOMAIN:-nichinan-jikan.duckdns.org}"
+EXPECTED_IP="${EXPECTED_IP:-98.86.96.79}"
 SOURCE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
 if [[ "${EUID}" -ne 0 ]]; then
