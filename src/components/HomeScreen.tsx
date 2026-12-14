@@ -13,14 +13,23 @@ import {
   Award,
   Minus,
   Plus,
+  ExternalLink,
+  ArrowUpRight,
+  Volume2,
+  VolumeX,
+  CheckCircle2,
 } from 'lucide-react';
-import { Quest, QuestMinutes, Group, UserProfile } from '../types';
+import { Quest, QuestMinutes, Group, UserProfile, AlertSoundId } from '../types';
+import { ALL_QUESTS } from '../data/quests';
 import {
-  ALL_QUESTS,
-  STATION_SAMPLE_DEPARTURES,
-  formatDurationLabel,
-} from '../data/quests';
+  TrainDirection,
+  getStationTimetable,
+  getStationTimetableUrl,
+  getUpcomingTrainsForStation,
+} from '../data/timetable';
 import { STATION_STAMPS, STAMP_MILESTONES } from '../data/stamps';
+import { ALERT_SOUND_PRESETS } from '../utils/alertSound';
+import { useI18n } from '../i18n/LanguageContext';
 
 interface HomeScreenProps {
   onStartQuest: (quest: Quest) => void;
@@ -37,6 +46,11 @@ interface HomeScreenProps {
   stationCounts: Record<string, number>;
   claimedMilestones: string[];
   onOpenStampBook: () => void;
+  alertSoundEnabled: boolean;
+  onToggleAlertSound: () => void;
+  onTestAlertSound: () => void;
+  alertSoundId: AlertSoundId;
+  onChangeAlertSound: (soundId: AlertSoundId) => void;
 }
 
 function getSecondsUntilDeparture(timeStr: string): number | null {
@@ -46,10 +60,8 @@ function getSecondsUntilDeparture(timeStr: string): number | null {
   const now = new Date();
   const target = new Date(now);
   target.setHours(h, m, 0, 0);
-  // If selected time already passed earlier today by more than 10 minutes, assume next occurrence or treat as passed
   const diffSec = Math.floor((target.getTime() - now.getTime()) / 1000);
   if (diffSec < -600) {
-    // Next day
     target.setDate(target.getDate() + 1);
     return Math.floor((target.getTime() - now.getTime()) / 1000);
   }
@@ -71,7 +83,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   stationCounts,
   claimedMilestones,
   onOpenStampBook,
+  alertSoundEnabled,
+  onToggleAlertSound,
+  onTestAlertSound,
+  alertSoundId,
+  onChangeAlertSound,
 }) => {
+  const {
+    t,
+    translateStation,
+    translateStationShort,
+    translateTrainDest,
+    translateTrainType,
+    translateTrainName,
+    translateTrainNote,
+    translateQuest,
+    getQuestClearCondition,
+    formatDuration,
+    formatMinutesUntil,
+    formatCountdown,
+  } = useI18n();
+
   const [selectedMinutes, setSelectedMinutes] = useState<QuestMinutes>(() => {
     try {
       const saved = localStorage.getItem('nichinan_selected_minutes');
@@ -88,6 +120,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   });
   const [minutesInput, setMinutesInput] = useState<string>(String(selectedMinutes));
   const [stationPriorityOnly, setStationPriorityOnly] = useState<boolean>(true);
+  const [directionFilter, setDirectionFilter] = useState<'all' | TrainDirection>('all');
+  const [showAllUpcoming, setShowAllUpcoming] = useState<boolean>(false);
+  const [showCustomTimeInput, setShowCustomTimeInput] = useState<boolean>(false);
+  const [showAllStationQuests, setShowAllStationQuests] = useState<boolean>(false);
   const [nowTick, setNowTick] = useState<number>(Date.now());
 
   useEffect(() => {
@@ -99,12 +135,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   }, [selectedMinutes]);
 
-  // Real-time countdown ticker
+  // Real-time countdown ticker (1s when timer active, 15s otherwise so upcoming trains stay fresh)
   useEffect(() => {
-    if (!departureTime) return;
+    const intervalMs = departureTime ? 1000 : 15000;
     const interval = setInterval(() => {
       setNowTick(Date.now());
-    }, 1000);
+    }, intervalMs);
     return () => clearInterval(interval);
   }, [departureTime]);
 
@@ -122,7 +158,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     if (minutesLeft === null) return;
     const clamped = Math.max(5, Math.min(240, minutesLeft));
     setSelectedMinutes(clamped);
-  }, [departureTime]); // only on explicit change of departureTime
+  }, [departureTime]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stationMatchedQuests = useMemo(() => {
     const maxTime = Math.max(10, selectedMinutes);
@@ -147,7 +183,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           : 2;
       if (aStationRank !== bStationRank) return aStationRank - bStationRank;
 
-      // Prefer quests whose duration closely matches the chosen lost time
       const aDiff = Math.abs(selectedMinutes - a.minutes);
       const bDiff = Math.abs(selectedMinutes - b.minutes);
       if (aDiff !== bDiff) return aDiff - bDiff;
@@ -159,7 +194,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     return stationMatchedQuests[0] || ALL_QUESTS[0];
   });
 
-  // Update recommended quest when station or minutes filter changes
   useEffect(() => {
     if (stationMatchedQuests.length > 0) {
       setRecommendedQuest((prev) => {
@@ -200,17 +234,56 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     onSetDepartureTime(`${hh}:${mm}`);
   };
 
-  const formatCountdown = (sec: number) => {
-    const hrs = Math.floor(sec / 3600);
-    const mins = Math.floor((sec % 3600) / 60);
-    const remSec = sec % 60;
-    if (hrs > 0) {
-      return `${hrs}時間 ${String(mins).padStart(2, '0')}分 ${String(remSec).padStart(2, '0')}秒`;
-    }
-    return `${String(mins).padStart(2, '0')}分 ${String(remSec).padStart(2, '0')}秒`;
-  };
+  const currentDate = useMemo(() => new Date(nowTick), [nowTick]);
 
-  const sampleDepartures = STATION_SAMPLE_DEPARTURES[selectedStation] || [];
+  const currentTimeLabel = useMemo(() => {
+    const hh = String(currentDate.getHours()).padStart(2, '0');
+    const mm = String(currentDate.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }, [currentDate]);
+
+  const upcomingTrains = useMemo(
+    () =>
+      getUpcomingTrainsForStation(
+        selectedStation,
+        directionFilter,
+        currentDate,
+        showAllUpcoming ? 10 : 4
+      ),
+    [selectedStation, directionFilter, currentDate, showAllUpcoming]
+  );
+
+  const selectedTrainInfo = useMemo(() => {
+    if (!departureTime) return null;
+    const list = getStationTimetable(selectedStation);
+    return (
+      list.find(
+        (tItem) =>
+          tItem.time === departureTime &&
+          (directionFilter === 'all' || tItem.direction === directionFilter)
+      ) ||
+      list.find((tItem) => tItem.time === departureTime) ||
+      null
+    );
+  }, [selectedStation, departureTime, directionFilter]);
+
+  const stationTimetableUrl = useMemo(
+    () => getStationTimetableUrl(selectedStation),
+    [selectedStation]
+  );
+
+  const displayStation = translateStation(selectedStation);
+  const displayActiveQuest = activeQuest ? translateQuest(activeQuest) : null;
+  const displayRecommended = recommendedQuest ? translateQuest(recommendedQuest) : null;
+  const recommendedCondition = recommendedQuest
+    ? getQuestClearCondition(recommendedQuest)
+    : null;
+
+  const selectedTrainDetailText = selectedTrainInfo
+    ? ` (${translateTrainType(selectedTrainInfo.trainType)}${
+        selectedTrainInfo.trainName ? ` ${translateTrainName(selectedTrainInfo.trainName)}` : ''
+      } · ${t('home.boundFor', { dest: translateTrainDest(selectedTrainInfo.dest) })})`
+    : '';
 
   return (
     <div id="home-screen" className="space-y-4 animate-in fade-in duration-150">
@@ -218,47 +291,58 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {isFiveMinuteAlert && (
         <div
           role="alert"
-          className="bg-red-50 border-2 border-red-400 text-red-900 rounded-2xl p-4 shadow-sm flex items-start gap-3"
+          className="bg-red-50 border-2 border-red-400 text-red-900 rounded-2xl p-4 shadow-sm flex items-start justify-between gap-3"
         >
-          <BellRing className="w-5 h-5 text-red-600 shrink-0 mt-0.5 animate-bounce" />
-          <div className="flex-1 space-y-0.5">
-            <p className="text-sm font-black text-red-700">
-              発車5分前アラート（残り {formatCountdown(secondsLeft!)}）
-            </p>
-            <p className="text-xs font-bold text-red-800">
-              {selectedStation} {departureTime}発の列車が近づいています。安全のためホームへ移動しましょう！
-            </p>
+          <div className="flex items-start gap-3 min-w-0">
+            <BellRing className="w-5 h-5 text-red-600 shrink-0 mt-0.5 animate-bounce" />
+            <div className="space-y-0.5 min-w-0">
+              <p className="text-sm font-black text-red-700">
+                {t('home.alert5minTitle', { countdown: formatCountdown(secondsLeft!) })}
+              </p>
+              <p className="text-xs font-bold text-red-800">
+                {t('home.alert5minBody', { station: displayStation, time: departureTime })}
+              </p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={onTestAlertSound}
+            className="shrink-0 min-h-[34px] px-2.5 py-1 rounded-full bg-white border border-red-300 hover:bg-red-100 text-red-700 text-[11px] font-black flex items-center gap-1 cursor-pointer"
+            title={t('home.replayAlertSound')}
+          >
+            <Volume2 className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">{t('home.replayAlertSound')}</span>
+          </button>
         </div>
       )}
 
       {isDeparted && departureTime && (
         <div className="bg-amber-50 border-2 border-amber-300 text-amber-900 rounded-2xl p-3.5 flex items-center justify-between gap-3">
           <div className="text-xs font-bold">
-            設定した発車時刻（{departureTime}）になりました。次の便を設定しますか？
+            {t('home.departedNotice', { time: departureTime })}
           </div>
           <button
             type="button"
             onClick={() => onSetDepartureTime('')}
             className="text-xs font-black px-3 py-1.5 rounded-full bg-white border border-amber-300 text-amber-800 cursor-pointer shrink-0"
           >
-            リセット
+            {t('home.reset')}
           </button>
         </div>
       )}
 
       {/* Ongoing active quest notice */}
-      {activeQuest && (
+      {activeQuest && displayActiveQuest && (
         <div className="bg-[#FFF4E5] border-2 border-[#FFD3A3] text-[#2D3436] rounded-3xl p-4 shadow-xs flex items-center justify-between gap-3">
           <div className="space-y-0.5 min-w-0">
             <span className="text-[11px] font-black text-[#FF6B6B] uppercase tracking-wider">
-              進行中のクエスト
+              {t('home.ongoingQuest')}
             </span>
             <h3 className="font-black text-sm sm:text-base text-[#2D3436] truncate">
-              {activeQuest.title}
+              {displayActiveQuest.title}
             </h3>
             <p className="text-xs font-bold text-[#A0522D]">
-              クリアで <span className="text-[#FF6B6B] font-black">+{activeQuest.pts}pt</span> ゲット！
+              {t('home.ongoingReward', { pts: activeQuest.pts })}
             </p>
           </div>
           <button
@@ -266,7 +350,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             onClick={onResumeActiveQuest}
             className="shrink-0 min-h-[44px] bg-[#FF6B6B] hover:bg-[#FF5252] text-white font-black text-xs sm:text-sm px-4 py-2.5 rounded-full shadow-sm flex items-center gap-1 transition-transform active:scale-95 cursor-pointer"
           >
-            <span>再開</span>
+            <span>{t('home.resume')}</span>
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
@@ -278,42 +362,102 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <div className="bg-white rounded-3xl p-4.5 border-2 border-[#FFE0D1] shadow-xs space-y-3 flex flex-col justify-between">
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <div className="w-9 h-9 rounded-2xl bg-[#F0FDFD] text-[#0d9488] flex items-center justify-center shrink-0">
                   <Train className="w-5 h-5" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h2 className="text-sm sm:text-base font-black text-[#2D3436] leading-tight">
-                    次の列車の発車時刻
+                    {t('home.nextTrainTitle')}
                   </h2>
-                  <p className="text-[11px] font-bold text-gray-500">
-                    {selectedStation} · 5分前アラート付き
+                  <p className="text-[11px] font-bold text-gray-500 truncate">
+                    {t('home.nextTrainSub', { station: displayStation })}
                   </p>
                 </div>
               </div>
-              {departureTime && (
-                <button
-                  type="button"
-                  onClick={() => onSetDepartureTime('')}
-                  className="min-w-[36px] min-h-[36px] rounded-full text-gray-400 hover:text-[#FF6B6B] hover:bg-[#FFF9F2] flex items-center justify-center cursor-pointer"
-                  title="タイマー解除"
-                  aria-label="タイマー解除"
+              <div className="flex items-center gap-1.5 shrink-0">
+                <a
+                  href={stationTimetableUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[34px] px-2.5 py-1 rounded-full bg-[#F0FDFD] hover:bg-[#4ECDC4]/20 border border-[#4ECDC4]/40 text-[11px] font-black text-[#0d9488] flex items-center gap-1 whitespace-nowrap transition-colors"
+                  title={t('home.jrOfficialTimetableTooltip', { station: displayStation })}
                 >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
+                  <span>{t('home.jrOfficialTimetable')}</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+                {departureTime && (
+                  <button
+                    type="button"
+                    onClick={() => onSetDepartureTime('')}
+                    className="min-w-[34px] min-h-[34px] rounded-full text-gray-400 hover:text-[#FF6B6B] hover:bg-[#FFF9F2] flex items-center justify-center cursor-pointer"
+                    title={t('home.clearTimerAria')}
+                    aria-label={t('home.clearTimerAria')}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* 5-Minute Alert Sound Controls */}
+            <div className="flex items-center justify-between gap-1.5 flex-wrap sm:flex-nowrap bg-[#FFF9F2] px-2.5 py-1.5 rounded-xl border border-[#FFE0D1]">
+              <button
+                type="button"
+                onClick={onToggleAlertSound}
+                title={t('home.soundToggleTooltip')}
+                className={`min-h-[30px] px-2.5 py-1 rounded-full text-[11px] font-black flex items-center gap-1 transition-colors cursor-pointer shrink-0 ${
+                  alertSoundEnabled
+                    ? 'bg-[#E6F9F7] text-[#0d9488] border border-[#4ECDC4]/50'
+                    : 'bg-gray-100 text-gray-500 border border-gray-200'
+                }`}
+              >
+                {alertSoundEnabled ? (
+                  <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <VolumeX className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>{alertSoundEnabled ? t('home.soundOn') : t('home.soundOff')}</span>
+              </button>
+
+              <select
+                value={alertSoundId}
+                onChange={(e) => onChangeAlertSound(e.target.value as AlertSoundId)}
+                aria-label={t('home.soundSelectAria')}
+                className="flex-1 min-w-[115px] min-h-[30px] bg-white text-[#2D3436] text-[11px] font-black px-2.5 py-1 rounded-full border border-[#FFE0D1] focus:border-[#4ECDC4] focus:outline-none cursor-pointer truncate"
+              >
+                {ALERT_SOUND_PRESETS.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {preset.emoji} {t(preset.labelKey)}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={onTestAlertSound}
+                title={t('home.testSoundTooltip')}
+                className="min-h-[30px] px-2.5 py-1 rounded-full bg-white hover:bg-[#FFE0D1]/40 border border-[#FFE0D1] text-[#FF6B6B] text-[11px] font-black flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+              >
+                <BellRing className="w-3 h-3 shrink-0" />
+                <span>{t('home.testSound')}</span>
+              </button>
             </div>
 
             {secondsLeft !== null && secondsLeft > 0 ? (
               <div
-                className={`rounded-2xl p-3.5 border text-center space-y-1 ${
+                className={`rounded-2xl p-3 border text-center space-y-1 ${
                   isFiveMinuteAlert
                     ? 'bg-red-50 border-red-300'
                     : 'bg-[#F0FDFD] border-[#4ECDC4]/40'
                 }`}
               >
-                <p className="text-[11px] font-bold text-gray-600">
-                  {selectedStation} {departureTime}発 まであと
+                <p className="text-[11px] font-bold text-gray-700">
+                  {t('home.untilDeparture', {
+                    station: displayStation,
+                    time: departureTime,
+                    trainDetail: selectedTrainDetailText,
+                  })}
                 </p>
                 <p
                   className={`text-2xl font-black tabular-nums tracking-tight ${
@@ -324,45 +468,170 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="flex items-center gap-2">
-                <input
-                  type="time"
-                  value={departureTime}
-                  onChange={(e) => onSetDepartureTime(e.target.value)}
-                  className="flex-1 min-h-[44px] text-sm font-black px-3 py-2 rounded-xl border-2 border-[#FFE0D1] bg-[#FFF9F2] focus:border-[#4ECDC4] focus:outline-none tabular-nums"
-                  aria-label="次の列車の発車時刻を入力"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleSetQuickMinutesFromNow(35)}
-                  className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F0FDFD] hover:bg-[#4ECDC4]/20 text-[#0d9488] border border-[#4ECDC4]/40 text-xs font-black cursor-pointer whitespace-nowrap"
-                >
-                  35分後に設定
-                </button>
-              </div>
+              upcomingTrains[0] && (
+                <div className="rounded-2xl p-3 border border-[#4ECDC4]/40 bg-[#F0FDFD] flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-black text-[#0d9488] uppercase tracking-wider">
+                      {t('home.earliestNextTrain', { now: currentTimeLabel })}
+                    </p>
+                    <p className="text-sm font-black text-[#2D3436] tabular-nums truncate">
+                      {upcomingTrains[0].isTomorrow ? t('home.tomorrowPrefix') : ''}
+                      {upcomingTrains[0].time} ·{' '}
+                      {t('home.boundFor', { dest: translateTrainDest(upcomingTrains[0].dest) })}
+                      <span className="ml-1.5 text-xs font-bold text-[#0d9488]">
+                        ({formatMinutesUntil(upcomingTrains[0].minutesUntil)})
+                      </span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onSetDepartureTime(upcomingTrains[0].time)}
+                    className="shrink-0 min-h-[38px] px-3 py-1.5 rounded-xl bg-[#4ECDC4] hover:bg-[#3CBFB6] text-white text-xs font-black cursor-pointer whitespace-nowrap shadow-2xs"
+                  >
+                    {t('home.setThisTrain')}
+                  </button>
+                </div>
+              )
             )}
 
-            {/* Quick sample timetable chips */}
-            <div className="space-y-1">
-              <p className="text-[11px] font-bold text-gray-500">
-                {selectedStation}の目安発車時刻から選ぶ：
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {sampleDepartures.map((dep) => (
+            {/* Real JR Nichinan Line upcoming timetable sorted earliest-first */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <p className="text-[11px] font-bold text-gray-500 tabular-nums">
+                  {t('home.upcomingListTitle', {
+                    station: displayStation,
+                    now: currentTimeLabel,
+                  })}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowCustomTimeInput((v) => !v)}
+                  className="text-[11px] font-black text-[#FF6B6B] hover:underline cursor-pointer"
+                >
+                  {showCustomTimeInput ? t('home.closeCustomTime') : t('home.openCustomTime')}
+                </button>
+              </div>
+
+              {/* Direction filter tabs */}
+              <div className="grid grid-cols-3 gap-1 bg-[#FFF9F2] p-1 rounded-xl border border-[#FFE0D1]">
+                {(
+                  [
+                    { id: 'all', key: 'home.dirAll' },
+                    { id: 'up', key: 'home.dirUp' },
+                    { id: 'down', key: 'home.dirDown' },
+                  ] as const
+                ).map((tab) => (
                   <button
-                    key={dep.time}
+                    key={tab.id}
                     type="button"
-                    onClick={() => onSetDepartureTime(dep.time)}
-                    className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black border transition-colors cursor-pointer tabular-nums ${
-                      departureTime === dep.time
-                        ? 'bg-[#4ECDC4] text-white border-[#3CBFB6]'
-                        : 'bg-[#FFF9F2] text-[#2D3436] border-[#FFE0D1] hover:bg-[#FFE0D1]/60'
+                    onClick={() => setDirectionFilter(tab.id)}
+                    className={`py-1.5 px-1.5 rounded-lg text-[10px] sm:text-[11px] font-black transition-colors cursor-pointer truncate ${
+                      directionFilter === tab.id
+                        ? 'bg-white text-[#0d9488] shadow-2xs border border-[#4ECDC4]/30'
+                        : 'text-gray-500 hover:text-[#2D3436]'
                     }`}
                   >
-                    {dep.time} {dep.dest}
+                    {t(tab.key)}
                   </button>
                 ))}
               </div>
+
+              {/* Chronological upcoming trains list */}
+              <div className="space-y-1.5">
+                {upcomingTrains.map((dep, idx) => {
+                  const isSelected = departureTime === dep.time;
+                  const localizedTrainName = translateTrainName(dep.trainName);
+                  const localizedTrainNote = translateTrainNote(dep.note);
+                  return (
+                    <button
+                      key={`${dep.direction}-${dep.time}-${dep.isTomorrow ? 'tmr' : 'tdy'}`}
+                      type="button"
+                      onClick={() => onSetDepartureTime(dep.time)}
+                      className={`w-full px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                        isSelected
+                          ? 'bg-[#4ECDC4] text-white border-[#3CBFB6] shadow-2xs'
+                          : idx === 0
+                            ? 'bg-[#FFF9F2] text-[#2D3436] border-[#4ECDC4]/60 hover:bg-[#F0FDFD]'
+                            : 'bg-[#FFF9F2] text-[#2D3436] border-[#FFE0D1] hover:bg-[#FFE0D1]/40'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-sm font-black tabular-nums shrink-0">
+                          {dep.time}
+                        </span>
+                        <span
+                          className={`text-[10px] font-black px-1.5 py-0.5 rounded-md shrink-0 ${
+                            isSelected
+                              ? 'bg-white/20 text-white'
+                              : dep.trainType === '快速'
+                                ? 'bg-[#FFE0D1] text-[#FF6B6B]'
+                                : dep.direction === 'up'
+                                  ? 'bg-[#E6F9F7] text-[#0d9488]'
+                                  : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {dep.trainType === '快速'
+                            ? t('home.dirRapid')
+                            : dep.direction === 'up'
+                              ? t('home.dirUpShort')
+                              : t('home.dirDownShort')}
+                        </span>
+                        <span className="text-xs font-black truncate">
+                          {t('home.boundFor', { dest: translateTrainDest(dep.dest) })}
+                          {localizedTrainName ? ` (${localizedTrainName})` : ''}
+                          {localizedTrainNote ? ` · ${localizedTrainNote}` : ''}
+                        </span>
+                      </div>
+                      <span
+                        className={`text-[11px] font-black tabular-nums shrink-0 ${
+                          isSelected ? 'text-white' : 'text-[#0d9488]'
+                        }`}
+                      >
+                        {dep.isTomorrow ? t('home.tomorrowPrefix') : ''}
+                        {formatMinutesUntil(dep.minutesUntil)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setShowAllUpcoming((v) => !v)}
+                  className="text-[11px] font-black text-[#0d9488] hover:underline cursor-pointer"
+                >
+                  {showAllUpcoming ? t('home.showTop4') : t('home.showMoreTrains')}
+                </button>
+                <a
+                  href={stationTimetableUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[10px] font-bold text-gray-500 hover:text-[#0d9488] flex items-center gap-0.5 underline underline-offset-2"
+                >
+                  <span>{t('home.checkOfficialStation', { station: displayStation })}</span>
+                  <ArrowUpRight className="w-3 h-3" />
+                </a>
+              </div>
+
+              {showCustomTimeInput && (
+                <div className="flex items-center gap-2 pt-1">
+                  <input
+                    type="time"
+                    value={departureTime}
+                    onChange={(e) => onSetDepartureTime(e.target.value)}
+                    className="flex-1 min-h-[42px] text-sm font-black px-3 py-1.5 rounded-xl border-2 border-[#FFE0D1] bg-[#FFF9F2] focus:border-[#4ECDC4] focus:outline-none tabular-nums"
+                    aria-label={t('home.customTimeAria')}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleSetQuickMinutesFromNow(35)}
+                    className="min-h-[42px] px-3 py-1.5 rounded-xl bg-[#F0FDFD] hover:bg-[#4ECDC4]/20 text-[#0d9488] border border-[#4ECDC4]/40 text-xs font-black cursor-pointer whitespace-nowrap"
+                  >
+                    {t('home.setPlus35')}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -394,7 +663,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       {activeGroup.name}
                     </p>
                     <p className="text-[11px] font-bold text-gray-500 truncate tabular-nums">
-                      Lv.{activeGroup.level} · {activeGroup.totalPoints}pt · 個人・仲間へ
+                      {t('home.groupShortcutSub', {
+                        level: activeGroup.level,
+                        pts: activeGroup.totalPoints,
+                      })}
                     </p>
                   </div>
                 </div>
@@ -412,10 +684,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs font-black text-[#2D3436] truncate">
-                      {profile.name} の個人チャレンジ
+                      {t('home.soloShortcutTitle', { name: profile.name })}
                     </p>
                     <p className="text-[11px] font-bold text-gray-500 truncate tabular-nums">
-                      {points}pt · 記録 {soloPostCount}件 · ソロミッション＆仲間へ
+                      {t('home.soloShortcutSub', { pts: points, count: soloPostCount })}
                     </p>
                   </div>
                 </div>
@@ -434,12 +706,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </div>
               <div className="min-w-0">
                 <h2 className="text-sm sm:text-base font-black text-[#2D3436] leading-tight">
-                  ロスタイムの長さを自由に設定
+                  {t('home.durationTitle')}
                 </h2>
                 <p className="text-[11px] font-bold text-gray-500 truncate">
                   {minutesLeft !== null
-                    ? `発車まで残り約${minutesLeft}分に合わせて提案中`
-                    : '5分〜240分まで好きな時間で設定できます'}
+                    ? t('home.durationSyncHint', { mins: minutesLeft })
+                    : t('home.durationFreeHint')}
                 </p>
               </div>
             </div>
@@ -453,8 +725,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 onClick={() => handleSelectMinutes(selectedMinutes - 5)}
                 disabled={selectedMinutes <= 5}
                 className="min-w-[44px] min-h-[44px] rounded-xl bg-white border-2 border-[#FFE0D1] hover:border-[#4ECDC4] text-[#2D3436] flex items-center justify-center cursor-pointer disabled:opacity-40"
-                aria-label="5分減らす"
-                title="-5分"
+                aria-label={t('home.minus5Aria')}
+                title="-5"
               >
                 <Minus className="w-4 h-4" />
               </button>
@@ -484,13 +756,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       setMinutesInput(String(clamped));
                     }
                   }}
-                  aria-label="ロスタイムの分数"
+                  aria-label={t('home.minutesInputAria')}
                   className="w-20 text-center text-2xl font-black text-[#FF6B6B] bg-white rounded-xl border-2 border-[#FFE0D1] focus:border-[#4ECDC4] focus:outline-none py-1 tabular-nums"
                 />
-                <span className="text-sm font-black text-[#2D3436]">分</span>
+                <span className="text-sm font-black text-[#2D3436]">{t('home.minutesUnit')}</span>
                 {selectedMinutes >= 60 && (
                   <span className="text-xs font-bold text-gray-500 tabular-nums">
-                    （{formatDurationLabel(selectedMinutes)}）
+                    ({formatDuration(selectedMinutes)})
                   </span>
                 )}
               </div>
@@ -500,8 +772,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 onClick={() => handleSelectMinutes(selectedMinutes + 5)}
                 disabled={selectedMinutes >= 240}
                 className="min-w-[44px] min-h-[44px] rounded-xl bg-white border-2 border-[#FFE0D1] hover:border-[#4ECDC4] text-[#2D3436] flex items-center justify-center cursor-pointer disabled:opacity-40"
-                aria-label="5分増やす"
-                title="+5分"
+                aria-label={t('home.plus5Aria')}
+                title="+5"
               >
                 <Plus className="w-4 h-4" />
               </button>
@@ -516,14 +788,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 step={5}
                 value={Math.min(180, selectedMinutes)}
                 onChange={(e) => handleSelectMinutes(Number(e.target.value))}
-                aria-label="ロスタイムの長さをスライダーで調整"
+                aria-label={t('home.sliderAria')}
                 className="w-full accent-[#4ECDC4] cursor-pointer h-2"
               />
               <div className="flex justify-between text-[10px] font-bold text-gray-400 tabular-nums">
-                <span>5分</span>
-                <span>45分</span>
-                <span>90分</span>
-                <span>180分+</span>
+                <span>{formatDuration(5)}</span>
+                <span>{formatDuration(45)}</span>
+                <span>{formatDuration(90)}</span>
+                <span>{formatDuration(180)}+</span>
               </div>
             </div>
 
@@ -541,7 +813,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       : 'bg-white hover:bg-[#F0FDFD] text-[#2D3436] border border-[#FFE0D1]'
                   }`}
                 >
-                  {formatDurationLabel(preset)}
+                  {formatDuration(preset)}
                 </button>
               ))}
             </div>
@@ -549,25 +821,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
           {selectedMinutes < 10 && (
             <p className="text-[11px] font-bold text-[#FF6B6B] bg-[#FFF2F0] px-3 py-1.5 rounded-xl border border-[#FF6B6B]/30">
-              残り時間が短いため、ホーム付近でサッと撮れる10分クエストを表示しています。乗り遅れにご注意ください！
+              {t('home.shortTimeWarning')}
             </p>
           )}
 
-          <div className="flex items-center justify-between pt-1 text-xs">
-            <span className="font-bold text-gray-500 flex items-center gap-1">
-              <MapPin className="w-3.5 h-3.5 text-[#FF6B6B]" />
-              <span>{selectedStation}に合うクエスト優先</span>
+          <div className="flex items-center justify-between pt-1 text-xs gap-2">
+            <span className="font-bold text-gray-500 flex items-center gap-1 min-w-0">
+              <MapPin className="w-3.5 h-3.5 text-[#FF6B6B] shrink-0" />
+              <span className="truncate">{t('home.stationPriorityLabel', { station: displayStation })}</span>
             </span>
             <button
               type="button"
               onClick={() => setStationPriorityOnly((v) => !v)}
-              className={`px-3 py-1 rounded-lg font-black text-[11px] cursor-pointer transition-colors border ${
+              className={`px-3 py-1 rounded-lg font-black text-[11px] cursor-pointer transition-colors border shrink-0 ${
                 stationPriorityOnly
                   ? 'bg-[#FFE0D1] text-[#FF6B6B] border-[#FF6B6B]/40'
                   : 'bg-gray-100 text-gray-600 border-gray-200'
               }`}
             >
-              {stationPriorityOnly ? 'この駅向けのみ' : '全駅のクエスト'}
+              {stationPriorityOnly ? t('home.stationOnlyBtn') : t('home.allStationsBtn')}
             </button>
           </div>
         </div>
@@ -578,10 +850,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h3 className="text-sm sm:text-base font-black text-[#2D3436]">
-              {selectedStation}のおすすめクエスト
+              {t('home.recommendedFor', { station: displayStation })}
             </h3>
             <p className="text-xs font-bold text-gray-500 tabular-nums">
-              {selectedMinutes}分以内で挑戦できる候補 {stationMatchedQuests.length} 件から提案中
+              {t('home.candidatesCount', {
+                mins: selectedMinutes,
+                count: stationMatchedQuests.length,
+              })}
             </p>
           </div>
 
@@ -590,51 +865,80 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             type="button"
             onClick={handleShuffle}
             disabled={stationMatchedQuests.length <= 1}
-            className="min-h-[40px] flex items-center gap-1.5 text-xs font-black text-[#0d9488] hover:bg-[#4ECDC4]/15 px-3.5 py-2 rounded-full bg-[#F0FDFD] border border-[#4ECDC4]/40 transition-colors cursor-pointer disabled:opacity-50"
+            className="min-h-[40px] flex items-center gap-1.5 text-xs font-black text-[#0d9488] hover:bg-[#4ECDC4]/15 px-3.5 py-2 rounded-full bg-[#F0FDFD] border border-[#4ECDC4]/40 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>シャッフル</span>
+            <span>{t('home.shuffle')}</span>
           </button>
         </div>
 
-        {recommendedQuest ? (
+        {recommendedQuest && displayRecommended ? (
           <div className="border-2 border-[#FFE0D1] rounded-2xl p-4.5 bg-[#FFF9F2] space-y-3">
-            <div className="flex items-center justify-between text-xs font-bold text-gray-600">
-              <span className="flex items-center gap-1.5 font-black text-[#2D3436]">
-                <Compass className="w-4 h-4 text-[#4ECDC4]" />
-                <span>
+            <div className="flex items-center justify-between text-xs font-bold text-gray-600 gap-2">
+              <span className="flex items-center gap-1.5 font-black text-[#2D3436] min-w-0">
+                <Compass className="w-4 h-4 text-[#4ECDC4] shrink-0" />
+                <span className="truncate">
                   {recommendedQuest.stations.includes(selectedStation)
-                    ? `${selectedStation}限定おすすめ`
-                    : `${selectedStation}周辺`}
+                    ? t('home.exclusiveBadge', { station: displayStation })
+                    : t('home.aroundStation', { station: displayStation })}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span className="text-gray-500">{recommendedQuest.categoryLabel}</span>
+                <span className="text-gray-500 truncate">{displayRecommended.categoryLabel}</span>
               </span>
-              <span className="font-black text-[#6B4E16] tabular-nums">
-                目安 約{formatDurationLabel(recommendedQuest.minutes)}
+              <span className="font-black text-[#6B4E16] tabular-nums shrink-0">
+                {t('home.approxDuration', { duration: formatDuration(recommendedQuest.minutes) })}
               </span>
             </div>
 
             <div className="space-y-1.5">
               <h4 id="quest-title" className="text-lg font-black text-[#2D3436] leading-snug">
-                {recommendedQuest.title}
+                {displayRecommended.title}
               </h4>
               <p id="quest-desc" className="text-xs sm:text-sm text-gray-700 font-medium leading-relaxed">
-                {recommendedQuest.desc}
+                {displayRecommended.desc}
               </p>
             </div>
 
+            {recommendedCondition && (
+              <div className="bg-white rounded-xl p-3 border border-[#FFE0D1] space-y-1.5">
+                <p className="text-[11px] font-black text-[#0d9488] flex items-center gap-1.5">
+                  <Award className="w-3.5 h-3.5 text-[#FF6B6B] shrink-0" />
+                  <span>{t('home.clearConditionsTitle')}</span>
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[11px] font-bold text-[#2D3436]">
+                  <div className="bg-[#FFF9F2] rounded-lg px-2.5 py-1.5 border border-[#FFE0D1]/80 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#0d9488] shrink-0" />
+                    <span className="truncate">{t('home.condTagCheck2')}</span>
+                  </div>
+                  <div className="bg-[#FFF9F2] rounded-lg px-2.5 py-1.5 border border-[#FFE0D1]/80 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#FF6B6B] shrink-0" />
+                    <span className="truncate">
+                      {recommendedCondition.challenge.type === 'quiz'
+                        ? t('home.condTagQuiz')
+                        : recommendedCondition.challenge.type === 'timer'
+                          ? t('home.condTagTimer')
+                          : t('home.condTagReport')}
+                    </span>
+                  </div>
+                  <div className="bg-[#FFF9F2] rounded-lg px-2.5 py-1.5 border border-[#FFE0D1]/80 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#4ECDC4] shrink-0" />
+                    <span className="truncate">{t('home.condTagPhoto')}</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="pt-2 border-t border-[#FFE0D1] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
               <div className="text-gray-600 font-bold">
-                <span className="text-[#0d9488] font-black">目安エリア: </span>
-                <span>{recommendedQuest.locationHint}</span>
+                <span className="text-[#0d9488] font-black">{t('home.areaHintLabel')}</span>
+                <span>{displayRecommended.locationHint}</span>
               </div>
               <div className="flex items-baseline gap-1 shrink-0">
-                <span className="text-xs text-gray-500 font-bold">報酬</span>
+                <span className="text-xs text-gray-500 font-bold">{t('home.reward')}</span>
                 <span className="text-xl font-black text-[#FF6B6B] tabular-nums">
                   +{recommendedQuest.pts}
                 </span>
-                <span className="text-xs font-black text-gray-500">pt</span>
+                <span className="text-xs font-black text-gray-500">{t('common.pt')}</span>
               </div>
             </div>
 
@@ -645,12 +949,85 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               className="w-full min-h-[48px] mt-2 py-3.5 px-5 rounded-full text-white font-black text-sm sm:text-base btn-vibrant-coral shadow-md cursor-pointer flex items-center justify-center gap-2 transition-all"
             >
               <Play className="w-5 h-5 fill-white" />
-              <span>このクエストに挑戦する</span>
+              <span>{t('home.startQuest')}</span>
             </button>
           </div>
         ) : (
           <div className="text-center py-8 text-gray-400 font-bold text-xs">
-            条件に合うクエストがありません
+            {t('home.noMatchingQuests')}
+          </div>
+        )}
+
+        {stationMatchedQuests.length > 1 && (
+          <div className="pt-1 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-black text-[#2D3436]">
+                {t('home.otherCandidates', { count: stationMatchedQuests.length })}
+              </p>
+              {stationMatchedQuests.length > 4 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllStationQuests((v) => !v)}
+                  className="text-xs font-black text-[#0d9488] hover:underline cursor-pointer"
+                >
+                  {showAllStationQuests
+                    ? t('home.collapse')
+                    : t('home.showAll', { count: stationMatchedQuests.length - 4 })}
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {(showAllStationQuests
+                ? stationMatchedQuests
+                : stationMatchedQuests.slice(0, 4)
+              ).map((q) => {
+                const isActivePick = recommendedQuest?.id === q.id;
+                const isExclusive = q.stations.includes(selectedStation);
+                const tq = translateQuest(q);
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => setRecommendedQuest(q)}
+                    className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                      isActivePick
+                        ? 'bg-[#FFF4E5] border-[#FF6B6B] shadow-2xs'
+                        : 'bg-[#FFF9F2] border-[#FFE0D1] hover:border-[#4ECDC4]'
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-1.5 text-[10px] font-black">
+                        <span
+                          className={`px-1.5 py-0.5 rounded-md shrink-0 ${
+                            isExclusive
+                              ? 'bg-[#FFE0D1] text-[#FF6B6B]'
+                              : 'bg-[#E6F9F7] text-[#0d9488]'
+                          }`}
+                        >
+                          {isExclusive
+                            ? t('home.stationTagExclusive', {
+                                station: translateStationShort(selectedStation),
+                              })
+                            : t('home.stationTagAll')}
+                        </span>
+                        <span className="text-gray-500 tabular-nums shrink-0">
+                          {t('home.approxDuration', { duration: formatDuration(q.minutes) })}
+                        </span>
+                        <span className="text-gray-400">·</span>
+                        <span className="text-gray-500 truncate">{tq.categoryLabel}</span>
+                      </div>
+                      <p className="text-xs font-black text-[#2D3436] truncate">
+                        {tq.title}
+                      </p>
+                    </div>
+                    <span className="text-xs font-black text-[#FF6B6B] shrink-0 tabular-nums">
+                      +{q.pts}{t('common.pt')}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>
@@ -674,16 +1051,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <h3 className="text-sm sm:text-base font-black text-[#2D3436] truncate">
-                      日南線 駅スタンプ帳
+                      {t('home.stampBookTitle')}
                     </h3>
                     {hasClaimableBonus && (
                       <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#FF6B6B] text-white shrink-0">
-                        ボーナス受取可
+                        {t('home.stampBonusReady')}
                       </span>
                     )}
                   </div>
                   <p className="text-[11px] font-bold text-gray-500 tabular-nums">
-                    現在 {unlockedCount} / {STATION_STAMPS.length} 駅達成 · クエストクリアで押印
+                    {t('home.stampProgress', {
+                      done: unlockedCount,
+                      total: STATION_STAMPS.length,
+                    })}
                   </p>
                 </div>
               </div>
@@ -693,7 +1073,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 onClick={onOpenStampBook}
                 className="min-h-[40px] px-3.5 py-2 rounded-full bg-[#FFF9F2] hover:bg-[#FFE0D1]/60 border border-[#FFE0D1] text-xs font-black text-[#FF6B6B] cursor-pointer shrink-0 flex items-center gap-1"
               >
-                <span>詳細・報酬</span>
+                <span>{t('home.stampDetails')}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -722,11 +1102,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     >
                       {stamp.emoji}
                     </span>
-                    <span className="text-[11px] font-black text-[#2D3436] leading-tight">
-                      {stamp.stationName.replace('駅', '')}
+                    <span className="text-[11px] font-black text-[#2D3436] leading-tight truncate max-w-full">
+                      {translateStationShort(stamp.stationName)}
                     </span>
                     <span className="text-[10px] font-bold text-gray-500 tabular-nums">
-                      {isStamped ? `${count}回` : '未'}
+                      {isStamped
+                        ? t('home.stampCount', { count })
+                        : t('home.stampUnvisited')}
                     </span>
                   </button>
                 );
@@ -740,9 +1122,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       <div className="bg-[#F0FDFD] border border-[#FFE0D1] rounded-2xl p-3.5 flex items-start gap-3 text-xs text-[#2D3436]">
         <ShieldAlert className="w-4 h-4 text-[#FF6B6B] shrink-0 mt-0.5" />
         <div className="space-y-0.5">
-          <p className="font-black text-[#2D3436]">日南線ロスタイムのお約束</p>
+          <p className="font-black text-[#2D3436]">{t('home.promiseTitle')}</p>
           <p className="text-gray-600 font-medium leading-normal">
-            列車は発車の5分前にはホームへ！上の発車時刻タイマーを設定しておくと5分前にお知らせします。
+            {t('home.promiseBody')}
           </p>
         </div>
       </div>

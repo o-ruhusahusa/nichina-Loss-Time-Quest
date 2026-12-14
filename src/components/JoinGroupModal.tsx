@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, KeyRound, Check, AlertCircle } from 'lucide-react';
 import { Group } from '../types';
+import { useI18n } from '../i18n/LanguageContext';
 
 interface JoinGroupModalProps {
   isOpen: boolean;
@@ -15,6 +16,7 @@ export const JoinGroupModal: React.FC<JoinGroupModalProps> = ({
   onJoinGroup,
   availableGroups,
 }) => {
+  const { t } = useI18n();
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [isJoining, setIsJoining] = useState(false);
@@ -24,7 +26,7 @@ export const JoinGroupModal: React.FC<JoinGroupModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!code.trim()) {
-      setError('招待コードを入力してください');
+      setError(t('joinGroup.codeErr'));
       return;
     }
 
@@ -37,7 +39,7 @@ export const JoinGroupModal: React.FC<JoinGroupModalProps> = ({
         setError('');
         onClose();
       } else {
-        setError('該当するグループが見つかりませんでした。コードを確認してください。');
+        setError(t('joinGroup.notFoundErr'));
       }
     } finally {
       setIsJoining(false);
@@ -54,7 +56,7 @@ export const JoinGroupModal: React.FC<JoinGroupModalProps> = ({
         setError('');
         onClose();
       } else {
-        setError('参加処理に失敗しました。もう一度お試しください。');
+        setError(t('joinGroup.failedErr'));
       }
     } finally {
       setIsJoining(false);
@@ -68,13 +70,13 @@ export const JoinGroupModal: React.FC<JoinGroupModalProps> = ({
         <div className="bg-[#4ECDC4] text-white p-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <KeyRound className="w-5 h-5" />
-            <h3 className="text-base font-black">招待コードでグループに参加</h3>
+            <h3 className="text-base font-black">{t('joinGroup.title')}</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="min-w-[40px] min-h-[40px] rounded-full bg-black/20 hover:bg-black/40 flex items-center justify-center transition-colors text-white cursor-pointer"
-            aria-label="閉じる"
+            aria-label={t('common.close')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -84,7 +86,7 @@ export const JoinGroupModal: React.FC<JoinGroupModalProps> = ({
           <form onSubmit={handleSubmit} className="space-y-3">
             <div>
               <label className="block text-xs font-black text-[#2D3436] mb-1">
-                友達からもらった招待コードを入力：
+                {t('joinGroup.codeLabel')}
               </label>
               <input
                 type="text"
@@ -93,7 +95,7 @@ export const JoinGroupModal: React.FC<JoinGroupModalProps> = ({
                   setCode(e.target.value.toUpperCase());
                   if (error) setError('');
                 }}
-                placeholder="例: NICHI-01"
+                placeholder="NICHI-01"
                 disabled={isJoining}
                 className="w-full min-h-[48px] text-center text-lg font-black tracking-widest px-3.5 py-2.5 rounded-2xl border-2 border-[#FFE0D1] bg-white focus:border-[#4ECDC4] focus:outline-none transition-colors uppercase placeholder:text-sm placeholder:normal-case placeholder:tracking-normal placeholder:font-bold"
               />
@@ -111,14 +113,14 @@ export const JoinGroupModal: React.FC<JoinGroupModalProps> = ({
               className="w-full min-h-[48px] py-3 px-4 rounded-full text-white font-black text-sm btn-vibrant-mint shadow-md cursor-pointer flex items-center justify-center gap-2 transition-all disabled:opacity-60"
             >
               <Check className="w-4 h-4" />
-              <span>{isJoining ? '参加中...' : 'グループに参加する'}</span>
+              <span>{isJoining ? t('joinGroup.joining') : t('joinGroup.submitBtn')}</span>
             </button>
           </form>
 
           {/* Quick Demo Groups to Join */}
           <div className="pt-2 border-t border-[#FFE0D1] space-y-2">
             <p className="text-[11px] font-black text-gray-500">
-              お試し参加用コード（タップですぐ参加）：
+              {t('joinGroup.quickJoinTitle')}
             </p>
             <div className="space-y-2 max-h-48 overflow-y-auto pr-0.5">
               {availableGroups.map((g) => (
@@ -143,11 +145,13 @@ export const JoinGroupModal: React.FC<JoinGroupModalProps> = ({
                       <p className="text-xs font-black text-[#2D3436] truncate">
                         {g.emoji} {g.name}
                       </p>
-                      <p className="text-[11px] font-bold text-gray-500 font-mono">コード: {g.code}</p>
+                      <p className="text-[11px] font-bold text-gray-500 font-mono">
+                        {t('joinGroup.codePrefix', { code: g.code })}
+                      </p>
                     </div>
                   </div>
                   <span className="text-xs font-black px-3 py-1 rounded-full bg-[#FFE0D1] text-[#FF6B6B] shrink-0 group-hover:bg-[#FF6B6B] group-hover:text-white transition-colors">
-                    参加
+                    {t('joinGroup.joinBtn')}
                   </span>
                 </button>
               ))}

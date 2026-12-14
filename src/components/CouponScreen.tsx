@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Tag, AlertCircle, CheckCircle2, Store, Clock, MapPin } from 'lucide-react';
 import { Coupon, RedeemedCoupon } from '../types';
 import { CouponModal } from './CouponModal';
+import { useI18n } from '../i18n/LanguageContext';
 
 interface CouponScreenProps {
   points: number;
@@ -18,18 +19,33 @@ export const CouponScreen: React.FC<CouponScreenProps> = ({
   onUseCoupon,
   selectedStation,
 }) => {
+  const { t, translateStation, translateStationShort, translateCoupon } = useI18n();
   const [selectedCoupon, setSelectedCoupon] = useState<Coupon | null>(null);
   const [insufficientError, setInsufficientError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'available' | 'history'>('available');
   const [stationFilter, setStationFilter] = useState<'all' | 'nearby'>('all');
 
+  const displayStation = translateStation(selectedStation);
+
+  const couponById = useMemo(() => {
+    const map = new Map<string, Coupon>();
+    for (const c of coupons) {
+      map.set(c.id, c);
+    }
+    return map;
+  }, [coupons]);
+
   const handleAttemptUse = (coupon: Coupon) => {
+    const localized = translateCoupon(coupon);
     if (points >= coupon.cost) {
       setInsufficientError(null);
       setSelectedCoupon(coupon);
     } else {
       setInsufficientError(
-        `「${coupon.title}」を使うにはあと ${coupon.cost - points} pt 必要です！`
+        t('coupon.needMoreErr', {
+          title: localized.title,
+          diff: coupon.cost - points,
+        })
       );
       setTimeout(() => {
         setInsufficientError(null);
@@ -49,7 +65,6 @@ export const CouponScreen: React.FC<CouponScreenProps> = ({
       }
     }
 
-    // Prioritize station-specific coupons before universal ('全駅') coupons
     nearby.sort((a, b) => {
       const aExact = a.stations.includes(selectedStation) ? 0 : 1;
       const bExact = b.stations.includes(selectedStation) ? 0 : 1;
@@ -62,6 +77,10 @@ export const CouponScreen: React.FC<CouponScreenProps> = ({
   const renderCouponCard = (coupon: Coupon, isNearby: boolean) => {
     const canAfford = points >= coupon.cost;
     const isExactStation = coupon.stations.includes(selectedStation);
+    const lc = translateCoupon(coupon);
+    const localizedStationsText = coupon.stations
+      .map((st) => translateStationShort(st))
+      .join(' · ');
 
     return (
       <div
@@ -79,52 +98,61 @@ export const CouponScreen: React.FC<CouponScreenProps> = ({
             <div className="min-w-0">
               <div className="flex items-center flex-wrap gap-1.5 text-[11px] font-black">
                 <span className="text-[#FF9F43] uppercase tracking-wider">
-                  {coupon.category}
+                  {lc.category}
                 </span>
                 {isExactStation ? (
                   <>
                     <span aria-hidden="true" className="text-gray-300">·</span>
-                    <span className="text-[#FF6B6B]">{selectedStation}周辺おすすめ</span>
+                    <span className="text-[#FF6B6B]">
+                      {t('coupon.exactStationBadge', { station: displayStation })}
+                    </span>
                   </>
                 ) : coupon.stations.includes('全駅') ? (
                   <>
                     <span aria-hidden="true" className="text-gray-300">·</span>
-                    <span className="text-[#0d9488]">日南線 全駅OK</span>
+                    <span className="text-[#0d9488]">{t('coupon.allStationsBadge')}</span>
                   </>
                 ) : (
                   <>
                     <span aria-hidden="true" className="text-gray-300">·</span>
-                    <span className="text-gray-500">{coupon.stations.join('・')}エリア</span>
+                    <span className="text-gray-500">
+                      {t('coupon.areaBadge', { stations: localizedStationsText })}
+                    </span>
                   </>
                 )}
               </div>
 
               <h3 className="text-base sm:text-lg font-black text-[#2D3436] mt-1 leading-snug">
-                {coupon.title}
+                {lc.title}
               </h3>
 
               <div className="text-xs text-gray-600 font-bold space-y-0.5 mt-1">
                 <p className="flex items-center gap-1.5">
                   <Store className="w-3.5 h-3.5 text-[#FF9F43] shrink-0" />
-                  <span>{coupon.shop}</span>
+                  <span>{lc.shop}</span>
                 </p>
                 <p className="flex items-center gap-1.5 text-[11px] text-[#0d9488]">
                   <MapPin className="w-3.5 h-3.5 shrink-0" />
-                  <span>{coupon.distanceHint}</span>
+                  <span>{lc.distanceHint}</span>
                 </p>
               </div>
             </div>
 
             <div className="text-right shrink-0">
-              <span className="text-[10px] text-gray-500 block font-black uppercase">COST</span>
+              <span className="text-[10px] text-gray-500 block font-black uppercase">
+                {t('coupon.costLabel')}
+              </span>
               <span className="text-xl font-black text-[#FF6B6B] tabular-nums">
-                {coupon.cost} <span className="text-xs font-bold text-gray-500 uppercase">pt</span>
+                {coupon.cost}{' '}
+                <span className="text-xs font-bold text-gray-500 uppercase">
+                  {t('common.pt')}
+                </span>
               </span>
             </div>
           </div>
 
           <p className="text-xs text-gray-700 font-bold leading-relaxed bg-[#FFF9F2] rounded-2xl p-3 border border-[#FFD3A3]/60">
-            {coupon.desc}
+            {lc.desc}
           </p>
         </div>
 
@@ -140,7 +168,9 @@ export const CouponScreen: React.FC<CouponScreenProps> = ({
           >
             <Tag className="w-4 h-4" />
             <span className="tabular-nums">
-              {canAfford ? 'クーポンを使う' : `ポイントが足りません (${coupon.cost}pt)`}
+              {canAfford
+                ? t('coupon.useBtn')
+                : t('coupon.notEnoughBtn', { cost: coupon.cost })}
             </span>
           </button>
         </div>
@@ -152,20 +182,20 @@ export const CouponScreen: React.FC<CouponScreenProps> = ({
     <div id="coupon-screen" className="space-y-4 animate-in fade-in duration-150">
       {/* Header Info */}
       <div className="flex items-center justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <h2 className="text-base sm:text-lg font-black text-[#2D3436] leading-tight">
-            お得なクーポン
+            {t('coupon.title')}
           </h2>
           <p className="text-xs font-bold text-gray-500">
-            {selectedStation}周辺で使えるお店を優先表示中
+            {t('coupon.subtitle', { station: displayStation })}
           </p>
         </div>
         <div className="bg-[#FFE066] border-2 border-[#FFCC00] rounded-2xl px-3.5 py-1.5 text-right shadow-xs shrink-0">
           <span className="text-[10px] font-black uppercase tracking-wider text-[#A0522D] block">
-            YOUR POINTS
+            {t('coupon.yourPoints')}
           </span>
           <span className="text-base font-black text-[#6B4E16] tabular-nums">
-            {points} pt
+            {points} {t('common.pt')}
           </span>
         </div>
       </div>
@@ -181,7 +211,7 @@ export const CouponScreen: React.FC<CouponScreenProps> = ({
               : 'text-gray-500 hover:text-[#2D3436]'
           }`}
         >
-          引き換え可能 ({coupons.length})
+          {t('coupon.tabAvailable', { count: coupons.length })}
         </button>
         <button
           type="button"
@@ -192,13 +222,13 @@ export const CouponScreen: React.FC<CouponScreenProps> = ({
               : 'text-gray-500 hover:text-[#2D3436]'
           }`}
         >
-          使った履歴 ({redeemedHistory.length})
+          {t('coupon.tabHistory', { count: redeemedHistory.length })}
         </button>
       </div>
 
       {/* Station Filter Pills */}
       {activeTab === 'available' && (
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex items-center gap-2 text-xs flex-wrap">
           <button
             type="button"
             onClick={() => setStationFilter('all')}
@@ -208,7 +238,7 @@ export const CouponScreen: React.FC<CouponScreenProps> = ({
                 : 'bg-white text-[#2D3436] border border-[#FFE0D1]'
             }`}
           >
-            すべて表示 ({coupons.length})
+            {t('coupon.filterAll', { count: coupons.length })}
           </button>
           <button
             type="button"
@@ -220,7 +250,12 @@ export const CouponScreen: React.FC<CouponScreenProps> = ({
             }`}
           >
             <MapPin className="w-3.5 h-3.5" />
-            <span>{selectedStation}周辺のみ ({nearbyCoupons.length})</span>
+            <span>
+              {t('coupon.filterNearby', {
+                station: displayStation,
+                count: nearbyCoupons.length,
+              })}
+            </span>
           </button>
         </div>
       )}
@@ -239,8 +274,13 @@ export const CouponScreen: React.FC<CouponScreenProps> = ({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-black text-[#FF6B6B] flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5" />
-                <span>{selectedStation}周辺・全駅共通のおすすめ ({nearbyCoupons.length}件)</span>
+                <MapPin className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {t('coupon.nearbyHeading', {
+                    station: displayStation,
+                    count: nearbyCoupons.length,
+                  })}
+                </span>
               </h3>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -252,7 +292,7 @@ export const CouponScreen: React.FC<CouponScreenProps> = ({
           {stationFilter === 'all' && otherCoupons.length > 0 && (
             <div className="space-y-2.5 pt-2 border-t border-[#FFE0D1]">
               <h3 className="text-xs font-black text-gray-500">
-                他の駅周辺のクーポン ({otherCoupons.length}件)
+                {t('coupon.otherHeading', { count: otherCoupons.length })}
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {otherCoupons.map((coupon) => renderCouponCard(coupon, false))}
@@ -265,33 +305,37 @@ export const CouponScreen: React.FC<CouponScreenProps> = ({
           {redeemedHistory.length === 0 ? (
             <div className="text-center py-12 bg-white rounded-3xl border-2 border-[#FFE0D1] p-6 space-y-2 text-gray-400">
               <Clock className="w-9 h-9 mx-auto text-[#FFD3A3] mb-1" />
-              <p className="text-sm font-black text-[#2D3436]">利用履歴はまだありません</p>
+              <p className="text-sm font-black text-[#2D3436]">{t('coupon.emptyHistoryTitle')}</p>
               <p className="text-xs font-bold text-gray-500">
-                ポイントを貯めてクーポンを使ってみてね！
+                {t('coupon.emptyHistorySub')}
               </p>
             </div>
           ) : (
-            redeemedHistory.map((item) => (
-              <div
-                key={item.id}
-                className="bg-white border-2 border-[#FFE0D1] rounded-3xl p-4 shadow-xs flex items-center justify-between gap-2"
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-[#4ECDC4]" />
-                    <h4 className="text-xs sm:text-sm font-black text-[#2D3436]">
-                      {item.couponTitle}
-                    </h4>
+            redeemedHistory.map((item) => {
+              const matched = couponById.get(item.couponId);
+              const lc = matched ? translateCoupon(matched) : null;
+              return (
+                <div
+                  key={item.id}
+                  className="bg-white border-2 border-[#FFE0D1] rounded-3xl p-4 shadow-xs flex items-center justify-between gap-2"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-[#4ECDC4]" />
+                      <h4 className="text-xs sm:text-sm font-black text-[#2D3436]">
+                        {lc ? lc.title : item.couponTitle}
+                      </h4>
+                    </div>
+                    <p className="text-[11px] text-gray-500 font-bold pl-6">
+                      {lc ? lc.shop : item.shop} · {item.redeemedAt}
+                    </p>
                   </div>
-                  <p className="text-[11px] text-gray-500 font-bold pl-6">
-                    {item.shop} · {item.redeemedAt}
-                  </p>
+                  <span className="text-xs font-black text-[#FF6B6B] bg-[#FFF9F2] px-3 py-1 rounded-full border border-[#FFE0D1] tabular-nums">
+                    -{item.cost}{t('common.pt')}
+                  </span>
                 </div>
-                <span className="text-xs font-black text-[#FF6B6B] bg-[#FFF9F2] px-3 py-1 rounded-full border border-[#FFE0D1] tabular-nums">
-                  -{item.cost}pt
-                </span>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       )}

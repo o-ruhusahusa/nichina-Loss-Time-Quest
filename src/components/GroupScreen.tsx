@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Users,
   Plus,
@@ -25,6 +25,8 @@ import { Group, MemoryPost, SoloMission, UserProfile } from '../types';
 import { COMMONS_IMAGE_CATALOG } from '../data/commonsAssets';
 import { ReportPostButton } from './ReportPostButton';
 import { SOLO_MISSIONS, computeSoloLevel } from '../data/soloMissions';
+import { ALL_QUESTS } from '../data/quests';
+import { useI18n } from '../i18n/LanguageContext';
 
 interface GroupScreenProps {
   groups: Group[];
@@ -90,6 +92,17 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
   onAddComment,
   showToast,
 }) => {
+  const {
+    t,
+    translateStation,
+    translateSoloLevelTitle,
+    translateGroupLevelTitle,
+    translateSoloMission,
+    translateGroupMission,
+    translateSampleLabel,
+    translateQuest,
+  } = useI18n();
+
   const [activeTab, setActiveTab] = useState<'feed' | 'members' | 'missions'>('feed');
   const [soloTab, setSoloTab] = useState<'feed' | 'missions'>('feed');
   const [copiedCode, setCopiedCode] = useState(false);
@@ -103,6 +116,16 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
   const [editEmoji, setEditEmoji] = useState('🎒');
   const [editCoverIdx, setEditCoverIdx] = useState<number>(0);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+
+  const questTitleMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const q of ALL_QUESTS) {
+      map.set(q.title, translateQuest(q).title);
+    }
+    return map;
+  }, [translateQuest]);
+
+  const getDisplayQuestTitle = (title: string) => questTitleMap.get(title) || title;
 
   // User's groups (where user is a member)
   const myGroups = groups.filter((g) =>
@@ -142,7 +165,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
     onAddComment(memoryId, text);
     setCommentInputs((prev) => ({ ...prev, [memoryId]: '' }));
     setExpandedComments((prev) => ({ ...prev, [memoryId]: true }));
-    showToast('メモ・コメントを追加しました！');
+    showToast(t('toast.memoAdded'));
   };
 
   const modeSwitcher = (
@@ -157,7 +180,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
         }`}
       >
         <User className="w-4 h-4 shrink-0" />
-        <span>個人プレイ（ソロ）</span>
+        <span>{t('group.modeSolo')}</span>
       </button>
       <button
         type="button"
@@ -169,7 +192,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
         }`}
       >
         <Users className="w-4 h-4 shrink-0" />
-        <span>グループ ({myGroups.length})</span>
+        <span>{t('group.modeGroup', { count: myGroups.length })}</span>
       </button>
     </div>
   );
@@ -195,7 +218,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                 <div className="flex items-center gap-1.5 text-[11px] font-black text-[#0d9488]">
                   <span>Lv.{soloLevel.level}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{soloLevel.title}</span>
+                  <span>{translateSoloLevelTitle(soloLevel.title)}</span>
                 </div>
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <h2 className="text-base sm:text-lg font-black text-[#2D3436] truncate">
@@ -205,30 +228,39 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                     type="button"
                     onClick={onOpenProfile}
                     className="min-w-[28px] min-h-[28px] rounded-full bg-white hover:bg-[#FFF9F2] text-gray-500 hover:text-[#FF6B6B] flex items-center justify-center cursor-pointer border border-[#FFE0D1] shrink-0"
-                    title="プロフィール編集"
-                    aria-label="プロフィール編集"
+                    title={t('header.profileTooltip')}
+                    aria-label={t('header.profileTooltip')}
                   >
                     <Pencil className="w-3 h-3" />
                   </button>
                 </div>
                 <p className="text-[11px] font-bold text-gray-500 tabular-nums">
-                  記録 {myMemories.length}件 · 訪問駅 {visitedStationCount}/6駅
+                  {t('group.soloStats', {
+                    posts: myMemories.length,
+                    stations: visitedStationCount,
+                  })}
                 </p>
               </div>
             </div>
 
             <div className="text-right shrink-0">
-              <span className="text-[11px] font-bold text-gray-500 block">個人ポイント</span>
+              <span className="text-[11px] font-bold text-gray-500 block">
+                {t('group.soloPointsLabel')}
+              </span>
               <span className="text-xl font-black text-[#FF6B6B] tabular-nums">
-                {points} <span className="text-xs">pt</span>
+                {points} <span className="text-xs">{t('common.pt')}</span>
               </span>
             </div>
           </div>
 
           <div className="space-y-1 bg-white/90 p-3 rounded-2xl border border-[#FFE0D1]">
             <div className="flex justify-between text-[11px] font-black text-gray-600 tabular-nums">
-              <span>次のランク（Lv.{soloLevel.level + 1}）まで</span>
-              <span>あと {Math.max(0, soloLevel.nextTarget - points)} pt</span>
+              <span>{t('group.nextRank', { lv: soloLevel.level + 1 })}</span>
+              <span>
+                {t('group.ptsRemaining', {
+                  pts: Math.max(0, soloLevel.nextTarget - points),
+                })}
+              </span>
             </div>
             <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
               <div
@@ -251,7 +283,9 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
             }`}
           >
             <Camera className="w-3.5 h-3.5" />
-            <span className="tabular-nums">マイ記録 ({myMemories.length})</span>
+            <span className="tabular-nums">
+              {t('group.tabMyLogs', { count: myMemories.length })}
+            </span>
           </button>
           <button
             type="button"
@@ -264,7 +298,10 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
           >
             <Trophy className="w-3.5 h-3.5" />
             <span className="tabular-nums">
-              個人ミッション ({completedSoloCount}/{SOLO_MISSIONS.length})
+              {t('group.tabSoloMissions', {
+                done: completedSoloCount,
+                total: SOLO_MISSIONS.length,
+              })}
             </span>
           </button>
         </div>
@@ -277,7 +314,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
               className="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-white border-2 border-dashed border-[#FF6B6B] text-[#FF6B6B] font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all hover:bg-[#FFF5EC] cursor-pointer"
             >
               <Camera className="w-4 h-4" />
-              <span>個人で新しい思い出・写真を投稿する</span>
+              <span>{t('group.soloPostCta')}</span>
             </button>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -285,6 +322,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                 const comments = item.comments || [];
                 const isExpanded = expandedComments[item.id] || false;
                 const displayComments = isExpanded ? comments : comments.slice(-2);
+                const displayTitle = getDisplayQuestTitle(item.questTitle);
 
                 return (
                   <div
@@ -305,7 +343,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                               {item.scope === 'private' && (
                                 <span className="inline-flex items-center gap-0.5 text-[10px] font-black text-[#0d9488] shrink-0">
                                   <Lock className="w-3 h-3" />
-                                  自分だけ
+                                  {t('gallery.scopePrivate')}
                                 </span>
                               )}
                             </div>
@@ -313,7 +351,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                               {item.station && (
                                 <>
                                   <MapPin className="w-3 h-3 text-[#4ECDC4]" />
-                                  <span>{item.station}</span>
+                                  <span>{translateStation(item.station)}</span>
                                   <span aria-hidden="true">·</span>
                                 </>
                               )}
@@ -324,7 +362,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
 
                         <div className="flex items-center gap-1.5 shrink-0">
                           <span className="text-xs font-black text-[#FF6B6B] tabular-nums">
-                            +{item.pts}pt
+                            +{item.pts}{t('common.pt')}
                           </span>
                           <button
                             type="button"
@@ -332,8 +370,8 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                               setConfirmDeleteId(confirmDeleteId === item.id ? null : item.id)
                             }
                             className="min-w-[32px] min-h-[32px] rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer"
-                            title="投稿を削除"
-                            aria-label="投稿を削除"
+                            title={t('group.deletePostAria')}
+                            aria-label={t('group.deletePostAria')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -342,14 +380,16 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
 
                       {confirmDeleteId === item.id && (
                         <div className="mx-3.5 p-2.5 rounded-2xl bg-red-50 border border-red-200 flex items-center justify-between gap-2 text-xs">
-                          <span className="font-bold text-red-700">この記録を削除しますか？</span>
+                          <span className="font-bold text-red-700">
+                            {t('group.deleteRecordConfirm')}
+                          </span>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(null)}
                               className="px-2.5 py-1 rounded-lg bg-white border border-gray-200 font-bold text-gray-600 cursor-pointer"
                             >
-                              やめる
+                              {t('common.stop')}
                             </button>
                             <button
                               type="button"
@@ -359,7 +399,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                               }}
                               className="px-2.5 py-1 rounded-lg bg-red-600 text-white font-black cursor-pointer"
                             >
-                              削除する
+                              {t('common.deleteAction')}
                             </button>
                           </div>
                         </div>
@@ -369,7 +409,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                         {!brokenImages[item.id] ? (
                           <img
                             src={item.imageSrc}
-                            alt={item.questTitle}
+                            alt={displayTitle}
                             referrerPolicy="no-referrer"
                             onError={() =>
                               setBrokenImages((prev) => ({ ...prev, [item.id]: true }))
@@ -381,12 +421,12 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                           <div className="w-full h-full bg-gradient-to-br from-[#FFF5EC] to-[#F0FDFD] flex flex-col items-center justify-center gap-1.5 p-4 text-center">
                             <Camera className="w-8 h-8 text-[#FF6B6B]" />
                             <span className="text-xs font-black text-[#2D3436]">
-                              {item.questTitle}
+                              {displayTitle}
                             </span>
                           </div>
                         )}
                         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent p-3 pt-6">
-                          <p className="text-white text-xs font-black">{item.questTitle}</p>
+                          <p className="text-white text-xs font-black">{displayTitle}</p>
                         </div>
                       </div>
 
@@ -465,304 +505,308 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                                   [item.id]: !isExpanded,
                                 }))
                               }
-                              className="text-xs font-black text-[#0d9488] hover:underline block cursor-pointer"
-                            >
-                              {isExpanded
-                                ? 'メモを折りたたむ'
-                                : `他のメモ (${comments.length - 2}件) をすべて見る`}
-                            </button>
-                          )}
-                        </div>
-                      )}
+                            className="text-xs font-black text-[#0d9488] hover:underline block cursor-pointer"
+                          >
+                            {isExpanded
+                              ? t('group.collapseMemos')
+                              : t('group.showAllMemos', { count: comments.length - 2 })}
+                          </button>
+                        )}
+                      </div>
+                    )}
 
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={commentInputs[item.id] || ''}
-                          onChange={(e) =>
-                            setCommentInputs((prev) => ({
-                              ...prev,
-                              [item.id]: e.target.value,
-                            }))
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={commentInputs[item.id] || ''}
+                        onChange={(e) =>
+                          setCommentInputs((prev) => ({
+                            ...prev,
+                            [item.id]: e.target.value,
+                          }))
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleSoloCommentSubmit(item.id);
                           }
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleSoloCommentSubmit(item.id);
-                            }
-                          }}
-                          placeholder="旅の振り返りメモを書く..."
-                          maxLength={200}
-                          className="flex-1 min-h-[40px] text-xs font-bold px-3 py-2 rounded-xl border border-[#FFE0D1] bg-white focus:border-[#4ECDC4] focus:outline-none transition-colors"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleSoloCommentSubmit(item.id)}
-                          disabled={!commentInputs[item.id]?.trim()}
-                          className={`min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center transition-all cursor-pointer shrink-0 ${
-                            commentInputs[item.id]?.trim()
-                              ? 'bg-[#FF6B6B] text-white shadow-xs'
-                              : 'bg-gray-100 text-gray-300'
-                          }`}
-                          title="送信"
-                          aria-label="メモを送信"
-                        >
-                          <Send className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {myMemories.length === 0 && (
-              <div className="text-center py-10 bg-white rounded-3xl border-2 border-[#FFE0D1] p-6 space-y-3">
-                <p className="text-2xl">🚃</p>
-                <div className="space-y-1">
-                  <p className="text-sm font-black text-[#2D3436]">
-                    まだ個人の記録がありません
-                  </p>
-                  <p className="text-xs font-bold text-gray-500">
-                    ホーム画面からクエストに挑戦するか、上のボタンから写真・メモを1人で記録できます！
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onOpenPostModal('public')}
-                  className="min-h-[44px] px-5 py-2.5 rounded-full text-white font-black text-xs btn-vibrant-coral shadow-sm cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>最初の思い出を記録する</span>
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {soloTab === 'missions' && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-black text-[#2D3436]">
-                個人チャレンジミッション
-              </h3>
-              <span className="text-xs font-bold text-[#0d9488]">
-                ひとりでも報酬ポイント獲得！
-              </span>
-            </div>
-
-            <div className="space-y-2.5">
-              {SOLO_MISSIONS.map((m) => {
-                const current = getSoloMissionProgress(m);
-                const isReached = current >= m.target;
-                const isClaimed = claimedSoloMissions.includes(m.id);
-                const progress = Math.min(100, Math.round((current / m.target) * 100));
-
-                return (
-                  <div
-                    key={m.id}
-                    className={`p-4 rounded-3xl border-2 transition-all shadow-xs space-y-2.5 ${
-                      isClaimed
-                        ? 'bg-[#F0FDFD] border-[#4ECDC4]'
-                        : isReached
-                          ? 'bg-[#FFF5EC] border-[#FF6B6B]'
-                          : 'bg-white border-[#FFE0D1]'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="space-y-0.5">
-                        <div className="text-[11px] font-black flex items-center gap-1.5">
-                          {isClaimed ? (
-                            <span className="text-[#0d9488] flex items-center gap-1">
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              受取済み
-                            </span>
-                          ) : isReached ? (
-                            <span className="text-[#FF6B6B] flex items-center gap-1">
-                              <Sparkles className="w-3.5 h-3.5" />
-                              達成！報酬を受け取れます
-                            </span>
-                          ) : (
-                            <span className="text-gray-500">挑戦中</span>
-                          )}
-                        </div>
-                        <p className="text-xs sm:text-sm font-black text-[#2D3436]">
-                          {m.title}
-                        </p>
-                        <p className="text-[11px] font-bold text-gray-500">{m.desc}</p>
-                      </div>
-
-                      <span className="text-xs font-black text-[#FF6B6B] shrink-0 tabular-nums">
-                        +{m.rewardPts}pt
-                      </span>
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-[11px] font-black text-gray-500 tabular-nums">
-                        <span>達成状況</span>
-                        <span>
-                          {current} / {m.target} {m.unit}
-                        </span>
-                      </div>
-                      <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${
-                            isClaimed || isReached ? 'bg-[#4ECDC4]' : 'bg-[#FF6B6B]'
-                          }`}
-                          style={{ width: `${progress}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    {isReached && !isClaimed && (
+                        }}
+                        placeholder={t('group.soloMemoPlaceholder')}
+                        maxLength={200}
+                        className="flex-1 min-h-[40px] text-xs font-bold px-3 py-2 rounded-xl border border-[#FFE0D1] bg-white focus:border-[#4ECDC4] focus:outline-none transition-colors"
+                      />
                       <button
                         type="button"
-                        onClick={() => onClaimSoloMission(m)}
-                        className="w-full min-h-[40px] py-2 rounded-xl text-white font-black text-xs btn-vibrant-coral shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
+                        onClick={() => handleSoloCommentSubmit(item.id)}
+                        disabled={!commentInputs[item.id]?.trim()}
+                        className={`min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+                          commentInputs[item.id]?.trim()
+                            ? 'bg-[#FF6B6B] text-white shadow-xs'
+                            : 'bg-gray-100 text-gray-300'
+                        }`}
+                        title={t('common.send')}
+                        aria-label={t('common.send')}
                       >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>+{m.rewardPts}pt 報酬を受け取る</span>
+                        <Send className="w-4 h-4" />
                       </button>
-                    )}
+                    </div>
                   </div>
-                );
-              })}
-            </div>
+                </div>
+              );
+            })}
           </div>
-        )}
 
-        {/* Optional Group CTA (never forced) */}
-        <div className="bg-white rounded-2xl p-4 border border-[#FFE0D1] flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="text-center sm:text-left">
-            <p className="text-xs font-black text-[#2D3436]">
-              友達とグループで遊ぶこともできます
-            </p>
-            <p className="text-[11px] font-bold text-gray-500">
-              {myGroups.length > 0
-                ? `現在 ${myGroups.length} 件のグループに参加中`
-                : '招待コードや新規作成でいつでも仲間と合流できます'}
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {myGroups.length > 0 ? (
+          {myMemories.length === 0 && (
+            <div className="text-center py-10 bg-white rounded-3xl border-2 border-[#FFE0D1] p-6 space-y-3">
+              <p className="text-2xl">🚃</p>
+              <div className="space-y-1">
+                <p className="text-sm font-black text-[#2D3436]">
+                  {t('group.emptySoloTitle')}
+                </p>
+                <p className="text-xs font-bold text-gray-500">
+                  {t('group.emptySoloBody')}
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={() => onChangePlayMode('group')}
-                className="min-h-[38px] px-4 py-1.5 rounded-full btn-vibrant-mint text-white font-black text-xs cursor-pointer"
+                onClick={() => onOpenPostModal('public')}
+                className="min-h-[44px] px-5 py-2.5 rounded-full text-white font-black text-xs btn-vibrant-coral shadow-sm cursor-pointer inline-flex items-center gap-1.5"
               >
-                グループを見る
+                <Plus className="w-4 h-4" />
+                <span>{t('group.createFirstRecord')}</span>
               </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={onOpenCreateModal}
-                  className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-[#FFF9F2] border border-[#FFE0D1] hover:border-[#FF6B6B] text-[#FF6B6B] font-black text-xs cursor-pointer"
+            </div>
+          )}
+        </div>
+      )}
+
+      {soloTab === 'missions' && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-black text-[#2D3436]">
+              {t('group.soloMissionsTitle')}
+            </h3>
+            <span className="text-xs font-bold text-[#0d9488]">
+              {t('group.soloMissionsHint')}
+            </span>
+          </div>
+
+          <div className="space-y-2.5">
+            {SOLO_MISSIONS.map((m) => {
+              const lm = translateSoloMission(m);
+              const current = getSoloMissionProgress(m);
+              const isReached = current >= m.target;
+              const isClaimed = claimedSoloMissions.includes(m.id);
+              const progress = Math.min(100, Math.round((current / m.target) * 100));
+
+              return (
+                <div
+                  key={m.id}
+                  className={`p-4 rounded-3xl border-2 transition-all shadow-xs space-y-2.5 ${
+                    isClaimed
+                      ? 'bg-[#F0FDFD] border-[#4ECDC4]'
+                      : isReached
+                        ? 'bg-[#FFF5EC] border-[#FF6B6B]'
+                        : 'bg-white border-[#FFE0D1]'
+                  }`}
                 >
-                  ＋ 作成
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenJoinModal}
-                  className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-[#F0FDFD] border border-[#4ECDC4]/40 text-[#0d9488] font-black text-xs cursor-pointer"
-                >
-                  コード参加
-                </button>
-              </>
-            )}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <div className="text-[11px] font-black flex items-center gap-1.5">
+                        {isClaimed ? (
+                          <span className="text-[#0d9488] flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            {t('group.claimed')}
+                          </span>
+                        ) : isReached ? (
+                          <span className="text-[#FF6B6B] flex items-center gap-1">
+                            <Sparkles className="w-3.5 h-3.5" />
+                            {t('group.claimReady')}
+                          </span>
+                        ) : (
+                          <span className="text-gray-500">{t('group.inProgress')}</span>
+                        )}
+                      </div>
+                      <p className="text-xs sm:text-sm font-black text-[#2D3436]">
+                        {lm.title}
+                      </p>
+                      <p className="text-[11px] font-bold text-gray-500">{lm.desc}</p>
+                    </div>
+
+                    <span className="text-xs font-black text-[#FF6B6B] shrink-0 tabular-nums">
+                      +{m.rewardPts}{t('common.pt')}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px] font-black text-gray-500 tabular-nums">
+                      <span>{t('group.progressLabel')}</span>
+                      <span>
+                        {current} / {m.target} {lm.unit}
+                      </span>
+                    </div>
+                    <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          isClaimed || isReached ? 'bg-[#4ECDC4]' : 'bg-[#FF6B6B]'
+                        }`}
+                        style={{ width: `${progress}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {isReached && !isClaimed && (
+                    <button
+                      type="button"
+                      onClick={() => onClaimSoloMission(m)}
+                      className="w-full min-h-[40px] py-2 rounded-xl text-white font-black text-xs btn-vibrant-coral shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>{t('group.claimRewardBtn', { pts: m.rewardPts })}</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
-      </div>
-    );
-  }
+      )}
 
-  // GROUP MODE VIEW: If user has no active group or isn't in any group
-  if (!activeGroup || myGroups.length === 0) {
-    return (
-      <div className="space-y-4 animate-in fade-in duration-150">
-        {modeSwitcher}
-        <div className="space-y-6 py-8 text-center">
-          <div className="w-16 h-16 rounded-full bg-[#FFE0D1] text-[#FF6B6B] mx-auto flex items-center justify-center text-3xl shadow-sm">
-            👥
-          </div>
-          <div className="space-y-1.5">
-            <h2 className="text-xl font-black text-[#2D3436]">
-              友達とグループを作ろう！
-            </h2>
-            <p className="text-xs font-bold text-gray-500 max-w-xs mx-auto leading-relaxed">
-              グループに入らなくても個人プレイで楽しめますが、友達とグループを作ると協力ミッションやタイムライン共有ができます。
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-3 max-w-xs mx-auto pt-2">
+      {/* Optional Group CTA (never forced) */}
+      <div className="bg-white rounded-2xl p-4 border border-[#FFE0D1] flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="text-center sm:text-left">
+          <p className="text-xs font-black text-[#2D3436]">
+            {t('group.groupCtaTitle')}
+          </p>
+          <p className="text-[11px] font-bold text-gray-500">
+            {myGroups.length > 0
+              ? t('group.groupCtaJoined', { count: myGroups.length })
+              : t('group.groupCtaEmpty')}
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {myGroups.length > 0 ? (
             <button
               type="button"
-              onClick={onOpenCreateModal}
-              className="w-full min-h-[44px] py-3.5 px-4 rounded-full text-white font-black text-sm btn-vibrant-coral shadow-md flex items-center justify-center gap-2 cursor-pointer"
+              onClick={() => onChangePlayMode('group')}
+              className="min-h-[38px] px-4 py-1.5 rounded-full btn-vibrant-mint text-white font-black text-xs cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
-              <span>新しいグループを作成</span>
+              {t('group.viewGroupBtn')}
             </button>
-            <button
-              type="button"
-              onClick={onOpenJoinModal}
-              className="w-full min-h-[44px] py-3.5 px-4 rounded-full text-[#2D3436] font-black text-sm bg-white border-2 border-[#FFE0D1] hover:border-[#4ECDC4] shadow-xs flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <KeyRound className="w-4 h-4 text-[#4ECDC4]" />
-              <span>招待コードで参加</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangePlayMode('solo')}
-              className="w-full min-h-[40px] py-2.5 px-4 rounded-full text-[#0d9488] font-black text-xs bg-[#F0FDFD] border border-[#4ECDC4]/40 cursor-pointer"
-            >
-              ひとりで遊ぶ（個人プレイ）へ戻る
-            </button>
-          </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={onOpenCreateModal}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-[#FFF9F2] border border-[#FFE0D1] hover:border-[#FF6B6B] text-[#FF6B6B] font-black text-xs cursor-pointer"
+              >
+                {t('group.createShortBtn')}
+              </button>
+              <button
+                type="button"
+                onClick={onOpenJoinModal}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-[#F0FDFD] border border-[#4ECDC4]/40 text-[#0d9488] font-black text-xs cursor-pointer"
+              >
+                {t('group.joinCodeBtn')}
+              </button>
+            </>
+          )}
         </div>
       </div>
-    );
-  }
-
-  // Strictly filter memories belonging to THIS activeGroup only (prevents cross-group leakage!)
-  const groupMemories = memories.filter((m) => m.groupId === activeGroup.id);
-
-  const myMemberRecord = activeGroup.members.find(
-    (m) => m.id === profile.id || m.isMe
+    </div>
   );
-  const isLeader = myMemberRecord?.role === 'leader';
+}
 
-  const handleCopyCode = () => {
-    navigator.clipboard?.writeText(activeGroup.code);
-    setCopiedCode(true);
-    showToast(`招待コード「${activeGroup.code}」をコピーしました！友達に送ってね`);
-    setTimeout(() => setCopiedCode(false), 2500);
-  };
+// GROUP MODE VIEW: If user has no active group or isn't in any group
+if (!activeGroup || myGroups.length === 0) {
+  return (
+    <div className="space-y-4 animate-in fade-in duration-150">
+      {modeSwitcher}
+      <div className="space-y-6 py-8 text-center">
+        <div className="w-16 h-16 rounded-full bg-[#FFE0D1] text-[#FF6B6B] mx-auto flex items-center justify-center text-3xl shadow-sm">
+          👥
+        </div>
+        <div className="space-y-1.5">
+          <h2 className="text-xl font-black text-[#2D3436]">
+            {t('group.noGroupTitle')}
+          </h2>
+          <p className="text-xs font-bold text-gray-500 max-w-xs mx-auto leading-relaxed">
+            {t('group.noGroupDesc')}
+          </p>
+        </div>
 
-  const handleShareGroup = () => {
-    const text = `日南ロスタイム・クエストで友達グループ「${activeGroup.name}」に参加しよう！招待コード: ${activeGroup.code}`;
-    if (navigator.share) {
-      navigator
-        .share({
-          title: activeGroup.name,
-          text,
-          url: window.location.href,
-        })
-        .catch(() => {});
-    } else {
-      handleCopyCode();
-    }
-  };
+        <div className="flex flex-col gap-3 max-w-xs mx-auto pt-2">
+          <button
+            type="button"
+            onClick={onOpenCreateModal}
+            className="w-full min-h-[44px] py-3.5 px-4 rounded-full text-white font-black text-sm btn-vibrant-coral shadow-md flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{t('group.createGroupBtn')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenJoinModal}
+            className="w-full min-h-[44px] py-3.5 px-4 rounded-full text-[#2D3436] font-black text-sm bg-white border-2 border-[#FFE0D1] hover:border-[#4ECDC4] shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <KeyRound className="w-4 h-4 text-[#4ECDC4]" />
+            <span>{t('group.joinGroupBtn')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangePlayMode('solo')}
+            className="w-full min-h-[40px] py-2.5 px-4 rounded-full text-[#0d9488] font-black text-xs bg-[#F0FDFD] border border-[#4ECDC4]/40 cursor-pointer"
+          >
+            {t('group.backToSoloBtn')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
-  const handleCommentSubmit = (memoryId: string) => {
-    const text = commentInputs[memoryId]?.trim();
-    if (!text) return;
+// Strictly filter memories belonging to THIS activeGroup only (prevents cross-group leakage!)
+const groupMemories = memories.filter((m) => m.groupId === activeGroup.id);
 
-    onAddComment(memoryId, text);
-    setCommentInputs((prev) => ({ ...prev, [memoryId]: '' }));
-    setExpandedComments((prev) => ({ ...prev, [memoryId]: true }));
-    showToast('コメントを投稿しました！');
-  };
+const myMemberRecord = activeGroup.members.find(
+  (m) => m.id === profile.id || m.isMe
+);
+const isLeader = myMemberRecord?.role === 'leader';
+
+const handleCopyCode = () => {
+  navigator.clipboard?.writeText(activeGroup.code);
+  setCopiedCode(true);
+  showToast(t('toast.copiedInvite', { code: activeGroup.code }));
+  setTimeout(() => setCopiedCode(false), 2500);
+};
+
+const handleShareGroup = () => {
+  const text = t('group.shareInviteText', {
+    name: activeGroup.name,
+    code: activeGroup.code,
+  });
+  if (navigator.share) {
+    navigator
+      .share({
+        title: activeGroup.name,
+        text,
+        url: window.location.href,
+      })
+      .catch(() => {});
+  } else {
+    handleCopyCode();
+  }
+};
+
+const handleCommentSubmit = (memoryId: string) => {
+  const text = commentInputs[memoryId]?.trim();
+  if (!text) return;
+
+  onAddComment(memoryId, text);
+  setCommentInputs((prev) => ({ ...prev, [memoryId]: '' }));
+  setExpandedComments((prev) => ({ ...prev, [memoryId]: true }));
+  showToast(t('toast.commentAdded'));
+};
 
   const openEditModal = () => {
     setEditName(activeGroup.name);
@@ -805,13 +849,15 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
           <span className="text-2xl shrink-0">{activeGroup.emoji}</span>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-gray-500">
-              <span className="text-[#0d9488] font-black">参加中</span>
+              <span className="text-[#0d9488] font-black">{t('group.joinedBadge')}</span>
               <span aria-hidden="true">·</span>
-              <span className="tabular-nums">{activeGroup.members.length}人の仲間</span>
+              <span className="tabular-nums">
+                {t('group.membersCount', { count: activeGroup.members.length })}
+              </span>
               {isLiveConnected && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="text-[#0d9488]">リアルタイム同期</span>
+                  <span className="text-[#0d9488]">{t('group.realtimeSync')}</span>
                 </>
               )}
             </div>
@@ -821,7 +867,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                   value={activeGroup.id}
                   onChange={(e) => onSelectGroup(e.target.value)}
                   className="text-sm font-black text-[#2D3436] bg-transparent cursor-pointer pr-6 py-0.5 truncate w-full focus:outline-none"
-                  aria-label="グループを切り替え"
+                  aria-label={t('group.switchGroupAria')}
                 >
                   {myGroups.map((g) => (
                     <option key={g.id} value={g.id}>
@@ -844,8 +890,8 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
             type="button"
             onClick={onOpenCreateModal}
             className="min-w-[40px] min-h-[40px] rounded-full bg-[#FFE0D1] hover:bg-[#FF6B6B] hover:text-white text-[#FF6B6B] flex items-center justify-center transition-colors cursor-pointer"
-            title="新しいグループを作成"
-            aria-label="新しいグループを作成"
+            title={t('group.createGroupBtn')}
+            aria-label={t('group.createGroupBtn')}
           >
             <Plus className="w-4 h-4" />
           </button>
@@ -853,8 +899,8 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
             type="button"
             onClick={onOpenJoinModal}
             className="min-w-[40px] min-h-[40px] rounded-full bg-[#F0FDFD] hover:bg-[#4ECDC4] hover:text-white text-[#0d9488] border border-[#4ECDC4]/40 flex items-center justify-center transition-colors cursor-pointer"
-            title="招待コードで参加"
-            aria-label="招待コードで参加"
+            title={t('group.joinGroupBtn')}
+            aria-label={t('group.joinGroupBtn')}
           >
             <KeyRound className="w-4 h-4" />
           </button>
@@ -867,7 +913,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
           <div className="relative h-36 sm:h-44 w-full bg-gray-200 overflow-hidden">
             <img
               src={activeGroup.coverImage}
-              alt={`${activeGroup.name}のカバー写真`}
+              alt={activeGroup.name}
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
@@ -875,7 +921,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
             <div className="absolute top-2.5 left-3 flex items-center gap-1.5 bg-black/55 backdrop-blur-xs text-white text-[11px] font-black px-2.5 py-1 rounded-full">
               <span>Lv.{activeGroup.level}</span>
               <span aria-hidden="true">·</span>
-              <span>{activeGroup.levelTitle}</span>
+              <span>{translateGroupLevelTitle(activeGroup.levelTitle)}</span>
             </div>
             {activeGroup.coverCredit && (
               <a
@@ -898,7 +944,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                 <div className="flex items-center gap-2 text-xs font-black text-[#6B4E16]">
                   <span>Lv.{activeGroup.level}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{activeGroup.levelTitle}</span>
+                  <span>{translateGroupLevelTitle(activeGroup.levelTitle)}</span>
                 </div>
               )}
               <div className="flex items-center gap-2">
@@ -910,8 +956,8 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                     type="button"
                     onClick={openEditModal}
                     className="min-w-[32px] min-h-[32px] rounded-full bg-white/80 hover:bg-white text-gray-500 hover:text-[#FF6B6B] flex items-center justify-center cursor-pointer border border-[#FFE0D1] shrink-0"
-                    title="グループを編集"
-                    aria-label="グループを編集"
+                    title={t('group.editTooltip')}
+                    aria-label={t('group.editTooltip')}
                   >
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
@@ -923,54 +969,62 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
             </div>
 
             <div className="text-right shrink-0">
-              <span className="text-[11px] font-bold text-gray-500 block">グループ合計</span>
+              <span className="text-[11px] font-bold text-gray-500 block">
+                {t('group.groupTotalLabel')}
+              </span>
               <span className="text-xl font-black text-[#FF6B6B] tabular-nums">
-                {activeGroup.totalPoints} <span className="text-xs">pt</span>
+                {activeGroup.totalPoints} <span className="text-xs">{t('common.pt')}</span>
               </span>
             </div>
           </div>
 
-        {/* Progress to next level */}
-        <div className="space-y-1 bg-white/85 p-3 rounded-2xl border border-[#FFE0D1]">
-          <div className="flex justify-between text-[11px] font-black text-gray-600 tabular-nums">
-            <span>次のランクまで</span>
-            <span>あと {Math.max(0, targetPoints - activeGroup.totalPoints)} pt</span>
-          </div>
-          <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-[#FFE066] to-[#FF6B6B] rounded-full transition-all duration-300"
-              style={{ width: `${currentProgress}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Invite Code & Share bar */}
-        <div className="flex items-center justify-between gap-2 pt-0.5">
-          <button
-            type="button"
-            onClick={handleCopyCode}
-            className="flex-1 min-h-[44px] bg-white hover:bg-[#FFF9F2] border-2 border-[#FFE0D1] py-2 px-3 rounded-xl flex items-center justify-between text-xs font-black text-[#2D3436] transition-colors cursor-pointer group"
-          >
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] text-gray-500 font-bold">招待コード:</span>
-              <span className="text-[#FF6B6B] tracking-wider font-mono">{activeGroup.code}</span>
+          {/* Progress to next level */}
+          <div className="space-y-1 bg-white/85 p-3 rounded-2xl border border-[#FFE0D1]">
+            <div className="flex justify-between text-[11px] font-black text-gray-600 tabular-nums">
+              <span>{t('group.nextGroupLevel')}</span>
+              <span>
+                {t('group.ptsRemaining', {
+                  pts: Math.max(0, targetPoints - activeGroup.totalPoints),
+                })}
+              </span>
             </div>
-            {copiedCode ? (
-              <Check className="w-4 h-4 text-green-600" />
-            ) : (
-              <Copy className="w-4 h-4 text-gray-400 group-hover:text-[#FF6B6B]" />
-            )}
-          </button>
+            <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-[#FFE066] to-[#FF6B6B] rounded-full transition-all duration-300"
+                style={{ width: `${currentProgress}%` }}
+              />
+            </div>
+          </div>
 
-          <button
-            type="button"
-            onClick={handleShareGroup}
-            className="min-h-[44px] bg-[#4ECDC4] hover:bg-[#3CBFB6] text-white py-2 px-4 rounded-xl text-xs font-black flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer shrink-0"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-            <span>友達を招待</span>
-          </button>
-        </div>
+          {/* Invite Code & Share bar */}
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <button
+              type="button"
+              onClick={handleCopyCode}
+              className="flex-1 min-h-[44px] bg-white hover:bg-[#FFF9F2] border-2 border-[#FFE0D1] py-2 px-3 rounded-xl flex items-center justify-between text-xs font-black text-[#2D3436] transition-colors cursor-pointer group"
+            >
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] text-gray-500 font-bold">
+                  {t('group.inviteCodeLabel')}
+                </span>
+                <span className="text-[#FF6B6B] tracking-wider font-mono">{activeGroup.code}</span>
+              </div>
+              {copiedCode ? (
+                <Check className="w-4 h-4 text-green-600" />
+              ) : (
+                <Copy className="w-4 h-4 text-gray-400 group-hover:text-[#FF6B6B]" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShareGroup}
+              className="min-h-[44px] bg-[#4ECDC4] hover:bg-[#3CBFB6] text-white py-2 px-4 rounded-xl text-xs font-black flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer shrink-0"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>{t('group.inviteFriendsBtn')}</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -986,7 +1040,9 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
           }`}
         >
           <Camera className="w-3.5 h-3.5" />
-          <span className="tabular-nums">思い出 ({groupMemories.length})</span>
+          <span className="tabular-nums">
+            {t('group.tabMemories', { count: groupMemories.length })}
+          </span>
         </button>
 
         <button
@@ -999,7 +1055,9 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
           }`}
         >
           <Users className="w-3.5 h-3.5" />
-          <span className="tabular-nums">メンバー ({activeGroup.members.length})</span>
+          <span className="tabular-nums">
+            {t('group.tabMembers', { count: activeGroup.members.length })}
+          </span>
         </button>
 
         <button
@@ -1012,7 +1070,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
           }`}
         >
           <Trophy className="w-3.5 h-3.5" />
-          <span>ミッション</span>
+          <span>{t('group.tabMissions')}</span>
         </button>
       </div>
 
@@ -1025,7 +1083,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
             className="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-white border-2 border-dashed border-[#FF6B6B] text-[#FF6B6B] font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all hover:bg-[#FFF5EC] cursor-pointer"
           >
             <Camera className="w-4 h-4" />
-            <span>グループに新しい思い出・写真を投稿する</span>
+            <span>{t('group.groupPostCta')}</span>
           </button>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1034,6 +1092,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
               const isExpanded = expandedComments[item.id] || false;
               const displayComments = isExpanded ? comments : comments.slice(-2);
               const isMine = item.authorId === profile.id;
+              const displayTitle = getDisplayQuestTitle(item.questTitle);
 
               return (
                 <div
@@ -1055,10 +1114,10 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                             {item.scope === 'group' && (
                               <span
                                 className="inline-flex items-center gap-0.5 text-[10px] font-black text-[#0d9488] shrink-0"
-                                title="グループ限定公開"
+                                title={t('group.groupLimitedTitle')}
                               >
                                 <Lock className="w-3 h-3" />
-                                限定
+                                {t('gallery.scopeGroupOnly')}
                               </span>
                             )}
                           </div>
@@ -1066,7 +1125,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                             {item.station && (
                               <>
                                 <MapPin className="w-3 h-3 text-[#4ECDC4]" />
-                                <span>{item.station}</span>
+                                <span>{translateStation(item.station)}</span>
                                 <span aria-hidden="true">·</span>
                               </>
                             )}
@@ -1077,7 +1136,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
 
                       <div className="flex items-center gap-1.5 shrink-0">
                         <span className="text-xs font-black text-[#FF6B6B] tabular-nums">
-                          +{item.pts}pt
+                          +{item.pts}{t('common.pt')}
                         </span>
                         {isMine && (
                           <button
@@ -1086,8 +1145,8 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                               setConfirmDeleteId(confirmDeleteId === item.id ? null : item.id)
                             }
                             className="min-w-[32px] min-h-[32px] rounded-full text-gray-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer"
-                            title="投稿を削除"
-                            aria-label="投稿を削除"
+                            title={t('group.deletePostAria')}
+                            aria-label={t('group.deletePostAria')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1103,14 +1162,16 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                     {/* Inline Delete Confirmation */}
                     {confirmDeleteId === item.id && (
                       <div className="mx-3.5 p-2.5 rounded-2xl bg-red-50 border border-red-200 flex items-center justify-between gap-2 text-xs">
-                        <span className="font-bold text-red-700">この投稿を削除しますか？</span>
+                        <span className="font-bold text-red-700">
+                          {t('group.deletePostConfirm')}
+                        </span>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
                             className="px-2.5 py-1 rounded-lg bg-white border border-gray-200 font-bold text-gray-600 cursor-pointer"
                           >
-                            やめる
+                            {t('common.stop')}
                           </button>
                           <button
                             type="button"
@@ -1120,7 +1181,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                             }}
                             className="px-2.5 py-1 rounded-lg bg-red-600 text-white font-black cursor-pointer"
                           >
-                            削除する
+                            {t('common.deleteAction')}
                           </button>
                         </div>
                       </div>
@@ -1131,7 +1192,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                       {!brokenImages[item.id] ? (
                         <img
                           src={item.imageSrc}
-                          alt={item.questTitle}
+                          alt={displayTitle}
                           referrerPolicy="no-referrer"
                           onError={() =>
                             setBrokenImages((prev) => ({ ...prev, [item.id]: true }))
@@ -1143,12 +1204,12 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                         <div className="w-full h-full bg-gradient-to-br from-[#FFF5EC] to-[#F0FDFD] flex flex-col items-center justify-center gap-1.5 p-4 text-center">
                           <Camera className="w-8 h-8 text-[#FF6B6B]" />
                           <span className="text-xs font-black text-[#2D3436]">
-                            {item.questTitle}
+                            {displayTitle}
                           </span>
                         </div>
                       )}
-                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent p-3 pt-6">
-                        <p className="text-white text-xs font-black">{item.questTitle}</p>
+                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent p-3 pt-6 flex items-end justify-between gap-2">
+                        <p className="text-white text-xs font-black">{displayTitle}</p>
                       </div>
                     </div>
 
@@ -1230,11 +1291,10 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                                 [item.id]: !isExpanded,
                               }))
                             }
-                            className="text-xs font-black text-[#0d9488] hover:underline block cursor-pointer"
                           >
                             {isExpanded
-                              ? 'コメントを折りたたむ'
-                              : `他のコメント (${comments.length - 2}件) をすべて見る`}
+                              ? t('group.collapseComments')
+                              : t('group.showAllComments', { count: comments.length - 2 })}
                           </button>
                         )}
                       </div>
@@ -1256,7 +1316,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                             handleCommentSubmit(item.id);
                           }
                         }}
-                        placeholder="友達の写真にコメントする..."
+                        placeholder={t('group.commentFriendPlaceholder')}
                         maxLength={200}
                         className="flex-1 min-h-[40px] text-xs font-bold px-3 py-2 rounded-xl border border-[#FFE0D1] bg-white focus:border-[#4ECDC4] focus:outline-none transition-colors"
                       />
@@ -1269,8 +1329,8 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                             ? 'bg-[#FF6B6B] text-white shadow-xs'
                             : 'bg-gray-100 text-gray-300'
                         }`}
-                        title="送信"
-                        aria-label="コメントを送信"
+                        title={t('common.send')}
+                        aria-label={t('gallery.sendCommentAria')}
                       >
                         <Send className="w-4 h-4" />
                       </button>
@@ -1286,10 +1346,10 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
               <p className="text-2xl">📸</p>
               <div className="space-y-1">
                 <p className="text-sm font-black text-[#2D3436]">
-                  このグループの投稿はまだありません
+                  {t('group.emptyGroupTitle')}
                 </p>
                 <p className="text-xs font-bold text-gray-500">
-                  電車の待ち時間に見つけた美味しいものや風景を一番にシェアしよう！
+                  {t('group.emptyGroupBody')}
                 </p>
               </div>
               <button
@@ -1298,7 +1358,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                 className="min-h-[44px] px-5 py-2.5 rounded-full text-white font-black text-xs btn-vibrant-coral shadow-sm cursor-pointer inline-flex items-center gap-1.5"
               >
                 <Plus className="w-4 h-4" />
-                <span>最初の思い出を投稿する</span>
+                <span>{t('group.firstGroupPost')}</span>
               </button>
             </div>
           )}
@@ -1310,10 +1370,10 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-black text-[#2D3436]">
-              グループ貢献ポイントランキング
+              {t('group.rankingTitle')}
             </h3>
             <span className="text-xs font-bold text-gray-500 tabular-nums">
-              {activeGroup.members.length} 名参加中
+              {t('group.joinedMembers', { count: activeGroup.members.length })}
             </span>
           </div>
 
@@ -1346,12 +1406,14 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                           </span>
                           {isSelf && (
                             <span className="text-[10px] font-black text-[#FF6B6B] shrink-0">
-                              (あなた)
+                              {t('group.youBadge')}
                             </span>
                           )}
                         </div>
                         <span className="text-[11px] font-bold text-gray-500">
-                          {member.role === 'leader' ? 'グループリーダー' : 'メンバー'}
+                          {member.role === 'leader'
+                            ? t('group.roleLeader')
+                            : t('group.roleMember')}
                         </span>
                       </div>
                     </div>
@@ -1360,7 +1422,9 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                       <span className="text-sm font-black text-[#FF6B6B]">
                         {member.points}
                       </span>
-                      <span className="text-[11px] font-bold text-gray-500 ml-0.5">pt</span>
+                      <span className="text-[11px] font-bold text-gray-500 ml-0.5">
+                        {t('common.pt')}
+                      </span>
                     </div>
                   </div>
                 );
@@ -1369,9 +1433,9 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
 
           <div className="bg-white rounded-2xl p-4 border-2 border-[#FFE0D1] flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="text-center sm:text-left">
-              <p className="text-xs font-black text-[#2D3436]">友達を招待してポイントを集めよう</p>
+              <p className="text-xs font-black text-[#2D3436]">{t('group.inviteBoxTitle')}</p>
               <p className="text-[11px] font-bold text-gray-500">
-                招待コード「{activeGroup.code}」を教えるだけで合流できます
+                {t('group.inviteBoxSub', { code: activeGroup.code })}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -1381,7 +1445,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                 className="min-h-[40px] px-4 py-2 rounded-full text-white font-black text-xs btn-vibrant-mint cursor-pointer inline-flex items-center gap-1.5"
               >
                 <Share2 className="w-3.5 h-3.5" />
-                <span>招待する</span>
+                <span>{t('group.inviteBtn')}</span>
               </button>
               <button
                 type="button"
@@ -1389,7 +1453,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                 className="min-h-[40px] px-3.5 py-2 rounded-full bg-white border border-red-200 hover:bg-red-50 text-red-600 font-black text-xs cursor-pointer inline-flex items-center gap-1"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span>抜ける</span>
+                <span>{t('group.leaveBtn')}</span>
               </button>
             </div>
           </div>
@@ -1397,10 +1461,10 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
           {confirmLeaveOpen && (
             <div className="bg-red-50 border-2 border-red-200 rounded-2xl p-4 space-y-2.5">
               <p className="text-xs font-black text-red-800">
-                グループ「{activeGroup.name}」から抜けますか？
+                {t('group.leaveConfirmTitle', { name: activeGroup.name })}
               </p>
               <p className="text-[11px] font-bold text-red-700">
-                招待コードがあれば後からまた参加し直すこともできます。
+                {t('group.leaveConfirmDesc')}
               </p>
               <div className="flex items-center gap-2 justify-end">
                 <button
@@ -1408,7 +1472,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                   onClick={() => setConfirmLeaveOpen(false)}
                   className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white border border-gray-300 text-xs font-bold text-gray-700 cursor-pointer"
                 >
-                  キャンセル
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="button"
@@ -1418,7 +1482,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                   }}
                   className="min-h-[38px] px-4 py-1.5 rounded-xl bg-red-600 text-white text-xs font-black cursor-pointer"
                 >
-                  グループを抜ける
+                  {t('group.leaveConfirmBtn')}
                 </button>
               </div>
             </div>
@@ -1431,15 +1495,16 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-black text-[#2D3436]">
-              グループ協力ミッション
+              {t('group.coopMissionsTitle')}
             </h3>
             <span className="text-xs font-bold text-[#FF6B6B]">
-              達成時にボーナス自動加算
+              {t('group.coopMissionsHint')}
             </span>
           </div>
 
           <div className="space-y-2.5">
             {activeGroup.missions?.map((m) => {
+              const lm = translateGroupMission(m);
               const progress = Math.min(100, Math.round((m.current / m.target) * 100));
 
               return (
@@ -1457,27 +1522,27 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                         {m.completed ? (
                           <span className="text-[#0d9488] flex items-center gap-1">
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            達成済み（ボーナス獲得）
+                            {t('group.missionCompleted')}
                           </span>
                         ) : (
-                          <span className="text-[#FF6B6B]">進行中</span>
+                          <span className="text-[#FF6B6B]">{t('group.statusActive')}</span>
                         )}
                       </div>
                       <p className="text-xs sm:text-sm font-black text-[#2D3436]">
-                        {m.title}
+                        {lm.title}
                       </p>
                     </div>
 
                     <span className="text-xs font-black text-[#FF6B6B] shrink-0 tabular-nums">
-                      +{m.rewardPts}pt
+                      +{m.rewardPts}{t('common.pt')}
                     </span>
                   </div>
 
                   <div className="space-y-1">
                     <div className="flex justify-between text-[11px] font-black text-gray-500 tabular-nums">
-                      <span>進捗状況</span>
+                      <span>{t('group.missionProgressLabel')}</span>
                       <span>
-                        {m.current} / {m.target} {m.unit}
+                        {m.current} / {m.target} {lm.unit}
                       </span>
                     </div>
                     <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
@@ -1501,12 +1566,12 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
         <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
           <div className="bg-[#FFF9F2] rounded-3xl max-w-sm w-full max-h-[90vh] overflow-y-auto shadow-2xl border-2 border-[#FFE0D1]">
             <div className="bg-[#FF6B6B] text-white p-4 flex items-center justify-between sticky top-0 z-10">
-              <h3 className="text-base font-black">グループ情報を編集</h3>
+              <h3 className="text-base font-black">{t('group.editModalTitle')}</h3>
               <button
                 type="button"
                 onClick={() => setIsEditOpen(false)}
                 className="min-w-[36px] min-h-[36px] rounded-full bg-black/20 hover:bg-black/35 flex items-center justify-center text-white cursor-pointer"
-                aria-label="閉じる"
+                aria-label={t('common.close')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1515,36 +1580,39 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
             <form onSubmit={handleSaveEdit} className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-black text-[#2D3436] mb-1.5">
-                  グループのカバー写真（Wikimedia Commons）
+                  {t('group.editCoverLabel')}
                 </label>
                 <div className="grid grid-cols-3 gap-2">
-                  {COMMONS_IMAGE_CATALOG.slice(0, 9).map((asset, idx) => (
-                    <button
-                      key={asset.id}
-                      type="button"
-                      onClick={() => setEditCoverIdx(idx)}
-                      className={`relative aspect-4/3 rounded-xl overflow-hidden border-2 cursor-pointer transition-all ${
-                        editCoverIdx === idx
-                          ? 'border-[#FF6B6B] ring-2 ring-[#FF6B6B]/40'
-                          : 'border-[#FFE0D1] opacity-85 hover:opacity-100'
-                      }`}
-                    >
-                      <img
-                        src={asset.imageSrc}
-                        alt={asset.label}
-                        className="w-full h-full object-cover"
-                      />
-                      <span className="absolute inset-x-0 bottom-0 bg-black/65 text-white text-[9px] font-black px-1 py-0.5 truncate">
-                        {asset.label}
-                      </span>
-                    </button>
-                  ))}
+                  {COMMONS_IMAGE_CATALOG.slice(0, 9).map((asset, idx) => {
+                    const label = translateSampleLabel(asset.id, asset.label);
+                    return (
+                      <button
+                        key={asset.id}
+                        type="button"
+                        onClick={() => setEditCoverIdx(idx)}
+                        className={`relative aspect-4/3 rounded-xl overflow-hidden border-2 cursor-pointer transition-all ${
+                          editCoverIdx === idx
+                            ? 'border-[#FF6B6B] ring-2 ring-[#FF6B6B]/40'
+                            : 'border-[#FFE0D1] opacity-85 hover:opacity-100'
+                        }`}
+                      >
+                        <img
+                          src={asset.imageSrc}
+                          alt={label}
+                          className="w-full h-full object-cover"
+                        />
+                        <span className="absolute inset-x-0 bottom-0 bg-black/65 text-white text-[9px] font-black px-1 py-0.5 truncate">
+                          {label}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               <div>
                 <label className="block text-xs font-black text-[#2D3436] mb-1.5">
-                  アイコン
+                  {t('group.editIconLabel')}
                 </label>
                 <div className="grid grid-cols-6 gap-2 bg-white p-3 rounded-2xl border border-[#FFE0D1]">
                   {EMOJI_OPTIONS.map((item) => (
@@ -1566,7 +1634,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
 
               <div>
                 <label className="block text-xs font-black text-[#2D3436] mb-1">
-                  グループ名
+                  {t('group.editNameLabel')}
                 </label>
                 <input
                   type="text"
@@ -1580,7 +1648,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
 
               <div>
                 <label className="block text-xs font-black text-[#2D3436] mb-1">
-                  紹介文
+                  {t('group.editDescLabel')}
                 </label>
                 <textarea
                   value={editDesc}
@@ -1595,7 +1663,7 @@ export const GroupScreen: React.FC<GroupScreenProps> = ({
                 type="submit"
                 className="w-full min-h-[44px] py-3 rounded-full text-white font-black text-sm btn-vibrant-coral cursor-pointer"
               >
-                変更を保存する
+                {t('group.saveChangesBtn')}
               </button>
             </form>
           </div>

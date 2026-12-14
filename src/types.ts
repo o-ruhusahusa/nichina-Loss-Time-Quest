@@ -6,6 +6,48 @@ export interface UserProfile {
   avatar: string;
 }
 
+export interface QuestTargetLocation {
+  name: string;
+  lat: number;
+  lng: number;
+  radiusMeters: number;
+}
+
+export type QuestChallengeType = 'quiz' | 'timer' | 'report';
+
+export interface QuestQuizChallenge {
+  type: 'quiz';
+  question: string;
+  options: [string, string, string];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface QuestTimerChallenge {
+  type: 'timer';
+  durationSeconds: number;
+  label: string;
+  hint: string;
+}
+
+export interface QuestReportChallenge {
+  type: 'report';
+  prompt: string;
+  placeholder: string;
+  minLength: number;
+}
+
+export type QuestChallenge =
+  | QuestQuizChallenge
+  | QuestTimerChallenge
+  | QuestReportChallenge;
+
+export interface QuestClearCondition {
+  checkpoints: [string, string];
+  challenge: QuestChallenge;
+  requirePhoto: boolean;
+}
+
 export interface Quest {
   id: string;
   title: string;
@@ -18,6 +60,7 @@ export interface Quest {
   stationHint: string;
   stations: string[]; // Matching JR Nichinan Line stations or '全駅'
   tips: string;
+  targetLocation?: QuestTargetLocation;
 }
 
 export interface GroupComment {
@@ -147,3 +190,14 @@ export interface RedeemedCoupon {
 }
 
 export type ScreenType = 'home' | 'group' | 'quest-detail' | 'gallery' | 'coupon';
+
+export type TextSizePreset = 'small' | 'medium' | 'large' | 'xlarge';
+
+export type LanguageCode = 'ja' | 'en' | 'zh-CN' | 'zh-TW' | 'ko';
+
+export type AlertSoundId =
+  | 'station_chime'
+  | 'gentle_bell'
+  | 'retro_8bit'
+  | 'sea_breeze'
+  | 'double_beep';

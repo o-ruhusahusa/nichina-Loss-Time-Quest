@@ -3,6 +3,7 @@ import { X, Award, CheckCircle2, MapPin, Sparkles, Compass } from 'lucide-react'
 import confetti from 'canvas-confetti';
 import { STATION_STAMPS, STAMP_MILESTONES } from '../data/stamps';
 import { StampMilestone } from '../types';
+import { useI18n } from '../i18n/LanguageContext';
 
 interface StampBookModalProps {
   isOpen: boolean;
@@ -23,6 +24,8 @@ export const StampBookModal: React.FC<StampBookModalProps> = ({
   selectedStation,
   onSelectStation,
 }) => {
+  const { t, translateStation, translateStamp, translateStampMilestone } = useI18n();
+
   if (!isOpen) return null;
 
   const unlockedCount = STATION_STAMPS.filter(
@@ -50,22 +53,22 @@ export const StampBookModal: React.FC<StampBookModalProps> = ({
       <div className="bg-[#FFF9F2] rounded-3xl max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border-2 border-[#FFE0D1]">
         {/* Header */}
         <div className="bg-[#FF6B6B] text-white px-5 py-4 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <Award className="w-5 h-5 text-[#FFE066]" />
-            <div>
-              <h3 className="text-base font-black leading-tight">
-                JR日南線 駅制覇スタンプ帳
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Award className="w-5 h-5 text-[#FFE066] shrink-0" />
+            <div className="min-w-0">
+              <h3 className="text-base font-black leading-tight truncate">
+                {t('stamp.title')}
               </h3>
               <p className="text-[11px] font-bold text-white/90">
-                各駅でクエストや思い出投稿をクリアするとスタンプ獲得！
+                {t('stamp.subtitle')}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="min-w-[40px] min-h-[40px] rounded-full bg-black/20 hover:bg-black/35 flex items-center justify-center text-white cursor-pointer"
-            aria-label="閉じる"
+            className="min-w-[40px] min-h-[40px] rounded-full bg-black/20 hover:bg-black/35 flex items-center justify-center text-white cursor-pointer shrink-0"
+            aria-label={t('common.close')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -76,10 +79,14 @@ export const StampBookModal: React.FC<StampBookModalProps> = ({
           <div className="bg-white rounded-2xl p-4 border-2 border-[#FFE0D1] space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-black text-[#2D3436]">
-                全6駅制覇チャレンジ
+                {t('stamp.challengeLabel')}
               </span>
               <span className="text-sm font-black text-[#FF6B6B] tabular-nums">
-                {unlockedCount} / {totalStations} 駅 ({progressPct}%)
+                {t('stamp.progressRatio', {
+                  done: unlockedCount,
+                  total: totalStations,
+                  pct: progressPct,
+                })}
               </span>
             </div>
             <div className="w-full h-2.5 bg-gray-100 rounded-full overflow-hidden">
@@ -96,6 +103,7 @@ export const StampBookModal: React.FC<StampBookModalProps> = ({
               const count = stationCounts[stamp.stationName] || 0;
               const isStamped = count > 0;
               const isCurrent = selectedStation === stamp.stationName;
+              const ls = translateStamp(stamp);
 
               return (
                 <button
@@ -123,11 +131,11 @@ export const StampBookModal: React.FC<StampBookModalProps> = ({
                     </div>
                     {isStamped ? (
                       <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-white/90 border border-current tabular-nums">
-                        {count}回クリア
+                        {t('stamp.clearedTimes', { count })}
                       </span>
                     ) : (
                       <span className="text-[10px] font-bold text-gray-400">
-                        未訪問
+                        {t('stamp.unvisited')}
                       </span>
                     )}
                   </div>
@@ -135,16 +143,16 @@ export const StampBookModal: React.FC<StampBookModalProps> = ({
                   <div>
                     <p className="text-xs font-black text-[#2D3436] flex items-center gap-1">
                       <MapPin className="w-3 h-3 shrink-0" />
-                      <span>{stamp.stationName}</span>
+                      <span className="truncate">{translateStation(stamp.stationName)}</span>
                     </p>
                     <p className="text-[11px] font-bold text-gray-600 leading-tight mt-0.5">
-                      {stamp.stampTitle}
+                      {ls.stampTitle}
                     </p>
                   </div>
 
                   <span className="text-[10px] font-black text-[#0d9488] flex items-center gap-1">
                     <Compass className="w-3 h-3 shrink-0" />
-                    <span>{isCurrent ? '選択中の駅' : 'この駅へ切替'}</span>
+                    <span>{isCurrent ? t('stamp.currentStation') : t('stamp.switchStation')}</span>
                   </span>
                 </button>
               );
@@ -155,13 +163,14 @@ export const StampBookModal: React.FC<StampBookModalProps> = ({
           <div className="space-y-2.5">
             <div className="flex items-center gap-1.5 text-xs font-black text-[#2D3436]">
               <Sparkles className="w-4 h-4 text-[#FF9F43]" />
-              <span>駅制覇バッジ＆ボーナス報酬</span>
+              <span>{t('stamp.milestonesTitle')}</span>
             </div>
 
             <div className="space-y-2.5">
               {STAMP_MILESTONES.map((milestone) => {
                 const isReached = unlockedCount >= milestone.requiredStations;
                 const isClaimed = claimedMilestones.includes(milestone.id);
+                const lm = translateStampMilestone(milestone);
 
                 return (
                   <div
@@ -185,14 +194,14 @@ export const StampBookModal: React.FC<StampBookModalProps> = ({
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <span className="text-xs font-black text-[#2D3436] truncate">
-                            {milestone.badgeTitle}
+                            {lm.badgeTitle}
                           </span>
                           <span className="text-[10px] font-black text-[#FF6B6B] tabular-nums shrink-0">
-                            +{milestone.rewardPts}pt
+                            +{milestone.rewardPts}{t('common.pt')}
                           </span>
                         </div>
                         <p className="text-[11px] font-bold text-gray-500 leading-snug">
-                          {milestone.desc}
+                          {lm.desc}
                         </p>
                       </div>
                     </div>
@@ -200,7 +209,7 @@ export const StampBookModal: React.FC<StampBookModalProps> = ({
                     {isClaimed ? (
                       <span className="text-xs font-black text-[#0d9488] flex items-center gap-1 shrink-0">
                         <CheckCircle2 className="w-4 h-4" />
-                        獲得済
+                        {t('stamp.claimed')}
                       </span>
                     ) : isReached ? (
                       <button
@@ -208,11 +217,13 @@ export const StampBookModal: React.FC<StampBookModalProps> = ({
                         onClick={() => handleClaim(milestone)}
                         className="min-h-[40px] px-3.5 py-2 rounded-full text-xs font-black text-white btn-vibrant-coral shadow-sm cursor-pointer shrink-0 tabular-nums"
                       >
-                        +{milestone.rewardPts}pt 受取
+                        {t('stamp.claimBtn', { pts: milestone.rewardPts })}
                       </button>
                     ) : (
                       <span className="text-[11px] font-black text-gray-400 tabular-nums shrink-0">
-                        あと{milestone.requiredStations - unlockedCount}駅
+                        {t('stamp.remainingStations', {
+                          count: milestone.requiredStations - unlockedCount,
+                        })}
                       </span>
                     )}
                   </div>

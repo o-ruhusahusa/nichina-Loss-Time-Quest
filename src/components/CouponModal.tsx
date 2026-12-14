@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { X, CheckCircle, Clock, Store, AlertTriangle, QrCode } from 'lucide-react';
+import { X, CheckCircle, Clock, Store } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { Coupon } from '../types';
+import { useI18n } from '../i18n/LanguageContext';
 
 interface CouponModalProps {
   coupon: Coupon;
@@ -14,23 +15,28 @@ export const CouponModal: React.FC<CouponModalProps> = ({
   onClose,
   onConfirmUse,
 }) => {
+  const { t, translateCoupon } = useI18n();
   const [step, setStep] = useState<'confirm' | 'display' | 'done'>('confirm');
-  const [timeLeft, setTimeLeft] = useState(300); // 5 minutes validity countdown
+  const [timeLeft, setTimeLeft] = useState(300);
+
+  const lc = translateCoupon(coupon);
 
   useEffect(() => {
-    let timer: any;
+    let timer: ReturnType<typeof setInterval> | undefined;
     if (step === 'display') {
       timer = setInterval(() => {
         setTimeLeft((prev) => {
           if (prev <= 1) {
-            clearInterval(timer);
+            if (timer) clearInterval(timer);
             return 0;
           }
           return prev - 1;
         });
       }, 1000);
     }
-    return () => clearInterval(timer);
+    return () => {
+      if (timer) clearInterval(timer);
+    };
   }, [step]);
 
   const handleStartRedeem = () => {
@@ -53,13 +59,16 @@ export const CouponModal: React.FC<CouponModalProps> = ({
 
   const minutes = Math.floor(timeLeft / 60);
   const seconds = timeLeft % 60;
+  const formattedTime = `${minutes}:${seconds.toString().padStart(2, '0')}`;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
       <div className="bg-[#FFF9F2] rounded-[36px] max-w-sm w-full p-6 shadow-2xl relative border-4 border-[#FFE0D1]">
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 p-1.5 rounded-full hover:bg-white transition-colors"
+          className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 p-1.5 rounded-full hover:bg-white transition-colors cursor-pointer"
+          aria-label={t('common.close')}
         >
           <X className="w-5 h-5" />
         </button>
@@ -68,24 +77,26 @@ export const CouponModal: React.FC<CouponModalProps> = ({
           <div className="space-y-4">
             <div className="text-center pt-1">
               <span className="text-[11px] font-black px-3 py-1 rounded-full bg-[#FFE066] text-[#6B4E16] border border-[#FFCC00] uppercase tracking-wider">
-                クーポン引き換え
+                {t('couponModal.badge')}
               </span>
               <h3 className="text-lg sm:text-xl font-black text-[#2D3436] mt-2">
-                {coupon.title}
+                {lc.title}
               </h3>
               <p className="text-xs text-gray-600 font-bold mt-1 flex items-center justify-center gap-1">
                 <Store className="w-3.5 h-3.5 text-[#FF9F43]" />
-                <span>{coupon.shop}</span>
+                <span>{lc.shop}</span>
               </p>
             </div>
 
             <div className="bg-[#FFF4E5] rounded-3xl p-4.5 border-2 border-[#FFD3A3] text-xs text-[#2D3436] space-y-2">
               <div className="flex justify-between items-center font-black">
-                <span>消費ポイント:</span>
-                <span className="text-lg text-[#FF6B6B] font-black">{coupon.cost} pt</span>
+                <span>{t('couponModal.costSpend')}</span>
+                <span className="text-lg text-[#FF6B6B] font-black tabular-nums">
+                  {coupon.cost} {t('common.pt')}
+                </span>
               </div>
               <p className="text-[11px] text-[#A0522D] font-bold leading-relaxed">
-                ※「クーポンを提示する」を押すとポイントが消費され、店員さん提示用画面（5分間有効）が開きます。レジでのお会計直前にお使いください。
+                {t('couponModal.warnNote')}
               </p>
             </div>
 
@@ -95,14 +106,14 @@ export const CouponModal: React.FC<CouponModalProps> = ({
                 onClick={handleStartRedeem}
                 className="w-full py-3.5 px-5 rounded-full text-white font-black text-sm btn-vibrant-coral shadow-md cursor-pointer transition-all"
               >
-                ポイントを使って提示画面を開く
+                {t('couponModal.openDisplayBtn')}
               </button>
               <button
                 type="button"
                 onClick={onClose}
                 className="w-full py-3 px-5 rounded-full bg-white hover:bg-[#FFE0D1] text-[#2D3436] border-2 border-[#FFE0D1] font-black text-xs cursor-pointer transition-colors"
               >
-                キャンセル
+                {t('common.cancel')}
               </button>
             </div>
           </div>
@@ -110,23 +121,22 @@ export const CouponModal: React.FC<CouponModalProps> = ({
 
         {step === 'display' && (
           <div className="space-y-4 text-center">
-            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#4ECDC4]/20 text-[#0d9488] text-xs font-black">
+            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#4ECDC4]/20 text-[#0d9488] text-xs font-black tabular-nums">
               <Clock className="w-3.5 h-3.5 text-[#0d9488]" />
-              <span>有効期限: {minutes}:{seconds.toString().padStart(2, '0')}</span>
+              <span>{t('couponModal.validFor', { time: formattedTime })}</span>
             </div>
 
             <div>
-              <p className="text-xs font-black text-gray-500">【店員さんにお見せください】</p>
+              <p className="text-xs font-black text-gray-500">{t('couponModal.showToStaff')}</p>
               <h3 className="text-lg font-black text-[#2D3436] mt-1">
-                {coupon.title}
+                {lc.title}
               </h3>
-              <p className="text-xs text-gray-600 font-bold mt-0.5">{coupon.shop}</p>
+              <p className="text-xs text-gray-600 font-bold mt-0.5">{lc.shop}</p>
             </div>
 
             {/* Simulated Barcode */}
             <div className="bg-white border-3 border-[#2D3436] p-4 rounded-3xl shadow-inner space-y-2">
               <div className="flex justify-center items-center h-16 gap-1 px-4">
-                {/* Barcode lines simulation */}
                 <div className="w-1.5 h-full bg-[#2D3436]"></div>
                 <div className="w-1 h-full bg-[#2D3436]"></div>
                 <div className="w-2.5 h-full bg-[#2D3436]"></div>
@@ -146,7 +156,7 @@ export const CouponModal: React.FC<CouponModalProps> = ({
             </div>
 
             <p className="text-[11px] text-gray-600 bg-white border border-[#FFE0D1] rounded-2xl p-2.5 font-bold">
-              店員さんに確認してもらったあと、下のボタンを押してください。
+              {t('couponModal.staffHint')}
             </p>
 
             <button
@@ -155,7 +165,7 @@ export const CouponModal: React.FC<CouponModalProps> = ({
               className="w-full py-3.5 px-5 rounded-full text-white font-black text-sm btn-vibrant-mint shadow-md cursor-pointer flex items-center justify-center gap-2 transition-all"
             >
               <CheckCircle className="w-4 h-4" />
-              <span>店員さんに見せました（利用完了）</span>
+              <span>{t('couponModal.finishBtn')}</span>
             </button>
           </div>
         )}
@@ -166,10 +176,11 @@ export const CouponModal: React.FC<CouponModalProps> = ({
               <CheckCircle className="w-8 h-8" />
             </div>
             <div>
-              <h3 className="text-lg font-black text-[#2D3436]">ご利用ありがとうございました！</h3>
+              <h3 className="text-lg font-black text-[#2D3436]">{t('couponModal.doneTitle')}</h3>
               <p className="text-xs text-gray-600 font-bold mt-1.5 leading-relaxed">
-                「{coupon.title}」を使いました。<br />
-                またロスタイムでポイントを貯めて使ってね！
+                {t('couponModal.doneDesc1', { title: lc.title })}
+                <br />
+                {t('couponModal.doneDesc2')}
               </p>
             </div>
             <button
@@ -177,7 +188,7 @@ export const CouponModal: React.FC<CouponModalProps> = ({
               onClick={onClose}
               className="w-full py-3 px-5 rounded-full text-white font-black text-xs btn-vibrant-coral cursor-pointer transition-all"
             >
-              とじる
+              {t('couponModal.closeBtn')}
             </button>
           </div>
         )}
